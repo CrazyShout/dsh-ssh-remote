@@ -20,11 +20,11 @@ English: the cache is limited to identical read-only probes in one workspace/env
 
 ## 操作日志达到上限 / Operation journal is full
 
-如果远端工具报 `E_RESOURCE_LIMIT: operation journal is full`，在 **设置 → 插件 → SSH 连接** 展开对应主机的“连接详情”，把 **Helper 操作日志上限** 调到所需值并保存。默认值是 4096，推荐上限是 32768；更大的安全整数仍可输入，但会增加远端 helper 的内存占用。应用该值会断开并重连这个 SSH alias，影响所有共享此 helper 的会话、终端和转发。
+如果远端工具报 `E_RESOURCE_LIMIT: operation journal is full`，在 **设置 → 插件 → SSH 连接** 展开对应主机的“连接详情”，把 **Helper 操作日志上限** 调到所需值并保存。默认值和推荐值均为 65536；更大的安全整数仍可输入，但会增加远端 helper 的内存占用。应用该值会断开并重连这个 SSH alias，影响所有共享此 helper 的会话、终端和转发。
 
-保存后应同时看到“配置值”和握手后的“实际生效”相同。若实际生效仍为 4096，说明远端 helper 尚未更新；升级插件并重新连接该主机。不要用“重试”代替“保存并重连”，重试会恢复旧 journal；也不要只等待而不停止同一 alias 上的其他写操作，因为共享 journal 会被其他会话继续填充。
+保存后应同时看到“配置值”和握手后的“实际生效”相同。若实际生效值仍小于配置值（旧 helper 通常为 4096），说明远端 helper 尚未更新；升级插件并重新连接该主机。不要用“重试”代替“保存并重连”，重试会恢复旧 journal；也不要只等待而不停止同一 alias 上的其他写操作，因为共享 journal 会被其他会话继续填充。
 
-If the remote tool reports `E_RESOURCE_LIMIT: operation journal is full`, open **Settings → Plugins → SSH connections**, expand **Connection details** for that host, change **Helper operation journal limit**, and save. The default is 4096 and 32768 is recommended; larger safe integers remain valid but use more remote helper memory. Applying the value disconnects and reconnects that SSH alias for every session, terminal and forward sharing the helper. The effective value must match the configured value after handshake. A remaining effective value of 4096 means the remote helper is still old.
+If the remote tool reports `E_RESOURCE_LIMIT: operation journal is full`, open **Settings → Plugins → SSH connections**, expand **Connection details** for that host, change **Helper operation journal limit**, and save. The default and recommended limit are both 65536; larger safe integers remain valid but use more remote helper memory. Applying the value disconnects and reconnects that SSH alias for every session, terminal and forward sharing the helper. The effective value must match the configured value after handshake. An effective value below the configured value, usually 4096 for an old helper, means the remote helper is still old.
 ## 分支切换或远端搜索失败 / Branch switch or remote search fails
 
 “切换分支”只在 **已映射的 SSH 工作区、DSH Forge 已启用、会话尚未开始首轮、当前目录是可写的 Git checkout** 时出现。已有对话不会显示该控件，这是 Forge 的会话边界，不是连接失败。

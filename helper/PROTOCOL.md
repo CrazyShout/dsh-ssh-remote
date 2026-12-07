@@ -175,7 +175,7 @@ The result contains `sessionId`, `resumeToken`, `resumed`, `serverEpoch`, exact
 capabilities, and resource limits. An unknown or stale token fails with
 `E_RESUME_DENIED`; it never silently creates a new resumed session.
 
-`maxOperations` is optional and defaults to 4096. It must be a safe integer of at least 1024. Values above 32768 are accepted but should be used only after checking remote memory headroom. The selected value is applied to this server session and is returned as `limits.maxOperations`; `health/status` returns the live `operations` count and effective `maxOperations`.
+`maxOperations` is optional and defaults to 65536. It must be a safe integer of at least 1024. The default is also the recommended value; larger safe integers are accepted but should be used only after checking remote memory headroom. The selected value is applied to this server session and is returned as `limits.maxOperations`; `health/status` returns the live `operations` count and effective `maxOperations`.
 
 `server/hello.params.platform.home` is the remote user's canonical home path;
 `platform.shell` is the validated absolute login-shell path used by the PTY backend.
@@ -210,7 +210,7 @@ Client-supplied `clientId`, `workspaceId`, `processId`, and `operationId` use:
 Mutating methods require `operationId`. Ordinary mutations replay the stored
 result for the same ID and parameters; different parameters return
 `E_OPERATION_CONFLICT`. The ordinary journal retains at most the configured
-`maxOperations` entries (default 4,096, recommended maximum 32,768, larger safe
+`maxOperations` entries (default and recommended 65,536, larger safe
 integers accepted) for at least 600 seconds or the negotiated session retention,
 whichever is longer. Entries are not evicted early to admit new mutations.
 Sequenced process input and lifecycle cleanup use the bounded alternatives

@@ -1,6 +1,6 @@
 /** Shared wire identity, with independent Host/client validation. No validation runtime is bundled. */
-export const OPERATION_JOURNAL_DEFAULT_MAX = 4096;
-export const OPERATION_JOURNAL_RECOMMENDED_MAX = 32768;
+export const OPERATION_JOURNAL_DEFAULT_MAX = 65536;
+export const OPERATION_JOURNAL_RECOMMENDED_MAX = 65536;
 export const OPERATION_JOURNAL_MIN = 1024;
 
 export function sshInvocations(schemas) {

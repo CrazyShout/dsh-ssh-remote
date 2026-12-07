@@ -281,7 +281,8 @@ def workspace_quota():
             raise AssertionError("unknown cancellation bypassed capacity")
         except m.RpcError as error:
             assert error.code == "E_RESOURCE_LIMIT"
-        value.operations = {str(i): ("digest", {}, clock[0]) for i in range(m.DEFAULT_MAX_OPERATIONS)}
+        value.max_operations = 4096
+        value.operations = {str(i): ("digest", {}, clock[0]) for i in range(4096)}
         value.operation_locks = {key: threading.Lock() for key in value.operations}
         assert value.dispatch("workspace/close", {"workspaceId": "w", "operationId": "close-live"}) == {"closed": True}
         assert len(value.closed_resources) == 2

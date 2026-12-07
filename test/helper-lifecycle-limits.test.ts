@@ -24,7 +24,7 @@ function run(program: string): any {
 describe('helper bounded input and lifecycle admission', () => {
   it('keeps 10,000 input mutations bounded while a saturated ordinary journal remains replay-safe', () => {
     expect(run(String.raw`
-server=m.Server();server.dispatch('initialize',{'clientId':'bounded-input'})
+server=m.Server();server.dispatch('initialize',{'clientId':'bounded-input'});server.max_operations=4096
 calls={'write':0,'resize':0}
 def action(kind):
  def apply(p):
@@ -34,7 +34,7 @@ def action(kind):
 record=types.SimpleNamespace(write_lane=m.InputLane(),resize_lane=m.InputLane(),write=action('write'),resize=action('resize'))
 server.processes['p']=record
 stamp=time.monotonic()
-server.operations={str(i):('digest',{'n':i},stamp) for i in range(m.DEFAULT_MAX_OPERATIONS)}
+server.operations={str(i):('digest',{'n':i},stamp) for i in range(server.max_operations)}
 server.operation_locks={key:threading.Lock() for key in server.operations}
 before=dict(server.operations)
 for i in range(5000):
@@ -44,7 +44,7 @@ for i in range(5000):
   assert result['nextSeq']==str(i+1)
   assert server.dispatch('process/'+kind,params)==result
 assert calls=={'write':5000,'resize':5000},calls
-assert server.operations==before and len(server.operation_locks)==m.DEFAULT_MAX_OPERATIONS
+assert server.operations==before and len(server.operation_locks)==server.max_operations
 assert record.write_lane.next_seq==record.resize_lane.next_seq==5000
 expect_error('E_OPERATION_CONFLICT',lambda:server.dispatch('process/resize',dict(params,cols=81)))
 expect_error('E_CURSOR',lambda:server.dispatch('process/resize',dict(params,afterSeq='0')))
@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as root:
  expect_error('E_RESOURCE_LIMIT',lambda:server.dispatch('fs/readOpen',{'workspaceId':'w','path':'file','handleId':'extra','operationId':'extra'}))
  expect_error('E_RESOURCE_RETIRED',lambda:server.dispatch('fs/readOpen',{'workspaceId':'w','path':'file','handleId':'a','operationId':'reopen-a'}))
  # Journal pressure cannot consume any live resource's reserved retirement slot.
- server.operations={str(i):('digest',{},clock[0]) for i in range(m.DEFAULT_MAX_OPERATIONS)}
+ server.operations={str(i):('digest',{},clock[0]) for i in range(server.max_operations)}
  server.operation_locks={key:threading.Lock() for key in server.operations}
  assert server.dispatch('fs/close',{'handleId':'b','operationId':'close-b'})=={'closed':True}
  assert server.dispatch('fs/close',{'handleId':'b','operationId':'different-close-b'})=={'closed':True}
@@ -102,7 +102,7 @@ class Process:
  def terminate(self,*args):return {'running':False}
 server=m.Server();server.dispatch('initialize',{'clientId':'process-cleanup-budget'})
 record=Process();server.processes['p']=record
-server.operations={str(i):('digest',{},clock[0]) for i in range(m.DEFAULT_MAX_OPERATIONS)}
+server.operations={str(i):('digest',{},clock[0]) for i in range(server.max_operations)}
 server.operation_locks={key:threading.Lock() for key in server.operations}
 with server.resources_lock:
  for i in range(3):server.cancel_allocation('cancelled-'+str(i))
@@ -154,7 +154,7 @@ request(link,'workspace/open',{'workspaceId':'w','operationId':'w','path':tempfi
 request(link,'process/start',{'workspaceId':'w','processId':'p','operationId':'p','argv':[sys.executable,'-u','-c','import sys; sys.stdout.write(sys.stdin.read())']})
 server=state.sessions['socket-input'];record=server.processes['p']
 with server.resources_lock:
- server.operations={str(i):('digest',{},time.monotonic()) for i in range(m.DEFAULT_MAX_OPERATIONS)}
+ server.operations={str(i):('digest',{},time.monotonic()) for i in range(server.max_operations)}
  server.operation_locks={key:threading.Lock() for key in server.operations}
 params={'processId':'p','operationId':'first','afterSeq':'0','data':base64.b64encode(b'EXACTLY_ONCE\n').decode()}
 first=request(link,'process/write',params);assert first['nextSeq']=='1'

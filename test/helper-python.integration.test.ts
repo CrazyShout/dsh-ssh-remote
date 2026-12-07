@@ -138,7 +138,7 @@ describe('Python remote helper v1', () => {
     });
     expect(initialized.limits).toMatchObject({
       maxOperations: 65_536,
-      recommendedMaxOperations: 32_768,
+      recommendedMaxOperations: 65_536,
       minOperations: 1_024,
     });
     await rpc.request('workspace/open', {
@@ -151,6 +151,10 @@ describe('Python remote helper v1', () => {
       workspaceId: 'journal-workspace', operationId: 'journal-close',
     });
 
+    const defaultJournal = new RpcClient(); clients.push(defaultJournal); await defaultJournal.hello;
+    await expect(defaultJournal.request('initialize', { clientId: 'journal-default' })).resolves.toMatchObject({
+      limits: { maxOperations: 65_536, recommendedMaxOperations: 65_536 },
+    });
     const invalid = new RpcClient(); clients.push(invalid); await invalid.hello;
     await expect(invalid.request('initialize', {
       clientId: 'journal-invalid', maxOperations: 1_023,

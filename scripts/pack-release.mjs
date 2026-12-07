@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { loadHelperAsset } from '../lib/helper/installer.js';
 
 export const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
-export const expectedHelperSha256 = '818bdc3d459c15da84d1e000090eccbdf1d4a0cd0eb1fc8bc0fd4fa7c45816ba';
+export const expectedHelperSha256 = '1b1720bc50c3e579d01e9d134f33ee04761d28b6617eef3d7fa06e8efbd7c370';
 
 function exportPaths(value) {
   if (typeof value === 'string') return [value.replace(/^\.\//u, '')];
