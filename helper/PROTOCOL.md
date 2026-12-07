@@ -165,7 +165,8 @@ The server sends `server/hello` first. The client then sends `initialize`:
     "clientId":"client-019...",
     "protocol":{"min":1,"max":1},
     "resumeToken":"optional token from an earlier connection",
-    "retentionMs":600000
+    "retentionMs":600000,
+    "maxOperations":65536
   }
 }
 ```
@@ -173,6 +174,8 @@ The server sends `server/hello` first. The client then sends `initialize`:
 The result contains `sessionId`, `resumeToken`, `resumed`, `serverEpoch`, exact
 capabilities, and resource limits. An unknown or stale token fails with
 `E_RESUME_DENIED`; it never silently creates a new resumed session.
+
+`maxOperations` is optional and defaults to 4096. It must be a safe integer of at least 1024. Values above 32768 are accepted but should be used only after checking remote memory headroom. The selected value is applied to this server session and is returned as `limits.maxOperations`; `health/status` returns the live `operations` count and effective `maxOperations`.
 
 `server/hello.params.platform.home` is the remote user's canonical home path;
 `platform.shell` is the validated absolute login-shell path used by the PTY backend.
@@ -206,10 +209,12 @@ Client-supplied `clientId`, `workspaceId`, `processId`, and `operationId` use:
 
 Mutating methods require `operationId`. Ordinary mutations replay the stored
 result for the same ID and parameters; different parameters return
-`E_OPERATION_CONFLICT`. The ordinary journal retains at most 4,096 operations
-for at least 600 seconds or the negotiated session retention, whichever is
-longer. Entries are not evicted early to admit new mutations. Sequenced process
-input and lifecycle cleanup use the bounded alternatives described below.
+`E_OPERATION_CONFLICT`. The ordinary journal retains at most the configured
+`maxOperations` entries (default 4,096, recommended maximum 32,768, larger safe
+integers accepted) for at least 600 seconds or the negotiated session retention,
+whichever is longer. Entries are not evicted early to admit new mutations.
+Sequenced process input and lifecycle cleanup use the bounded alternatives
+described below.
 
 Cleanup (`workspace/close`, `fs/close`, `fs/writeAbort`, `process/terminate`,
 `process/release`) is idempotent by **resource lifecycle**, independent of the

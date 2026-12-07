@@ -3,7 +3,8 @@ import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import z from '@deepseek-ai/schemastery';
 import { type SshWorkspaceAnchor } from './anchors.js';
 export type { SshWorkspaceAnchor } from './anchors.js';
-import type { HelperHostStatus, HelperHostDiagnostics, SshConfig, RemoteDirectoryListing, RemoteWorkspaceInfo } from '../shared/ssh.js';
+import type { HelperHostStatus, HelperHostDiagnostics, HelperJournalSettings, SshConfig, RemoteDirectoryListing, RemoteWorkspaceInfo } from '../shared/ssh.js';
+import { HelperSettingsStore } from './helper/settings.js';
 import type { LegacyHost as SshHostEntry } from '../shared/migration.js';
 export type { LegacyHost as SshHostEntry } from '../shared/migration.js';
 export type { DiscoveredHost as DiscoveredSshHost, HelperHostStatus, HelperHostDiagnostics, SshConfig, RemoteDirectoryEntry, RemoteDirectoryListing, RemoteWorkspaceInfo } from '../shared/ssh.js';
@@ -67,8 +68,10 @@ export declare class SshRemoteService extends TypertRemoteService {
     private readonly legacyConfig;
     private readonly anchors;
     private readonly migration;
+    private readonly helperSettings;
+    private readonly hostOperations;
     private readonly ownsHelpers;
-    constructor(ctx: Context, helpers: RemoteHelperManager | undefined, config: LegacySshConfig);
+    constructor(ctx: Context, helpers: RemoteHelperManager | undefined, config: LegacySshConfig, helperSettings?: HelperSettingsStore);
     migrationPreview(selections: MigrationSelection[]): Promise<import("../shared/migration.js").MigrationPreview>;
     migrationApply(token: string): Promise<import("../shared/migration.js").MigrationResult>;
     migrationRollback(id: string): Promise<boolean>;
@@ -95,6 +98,9 @@ export declare class SshRemoteService extends TypertRemoteService {
     connectHost(alias: string): Promise<HelperHostStatus>;
     disconnectHost(alias: string): Promise<HelperHostStatus>;
     retryHost(alias: string): Promise<HelperHostStatus>;
+    journalSettings(alias: string): Promise<HelperJournalSettings>;
+    /** Persist one host limit and recreate its helper session so the journal starts with that capacity. */
+    setJournalSettings(alias: string, maxOperations: number): Promise<HelperJournalSettings>;
     diagnostics(alias: string): Promise<HelperHostDiagnostics>;
     /**
      * Re-probe the login-shell environment of a live helper.
@@ -107,6 +113,9 @@ export declare class SshRemoteService extends TypertRemoteService {
      */
     refreshEnvironment(alias: string): Promise<HelperHostStatus>;
     dispose(): Promise<void>;
+    private readJournalSettings;
+    /** Keep connect, retry, disconnect and journal changes ordered for one SSH alias. */
+    private serializeHostOperation;
     private assertHelperAlias;
 }
 //# sourceMappingURL=registry.d.ts.map

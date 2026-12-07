@@ -1,9 +1,10 @@
 import { t } from './locale.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, Pill, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Input, Pill, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives';
 import { GettingStarted } from './start-guide.js';
 import { cardStyle, PanelHeader } from './presentation.js';
-import type { SshRemote, SshConfig, HelperHostDiagnostics } from 'dsh-ssh-remote/ssh';
+import type { SshRemote, SshConfig, HelperHostDiagnostics, HelperJournalSettings } from 'dsh-ssh-remote/ssh';
+import { OPERATION_JOURNAL_MIN, OPERATION_JOURNAL_RECOMMENDED_MAX } from 'dsh-ssh-remote/ssh-schema';
 import type { ConnectionStatusStore } from './connection-status.js';
 import { usePageVisible } from './workbench.js';
 import { withReadDeadline, withMutationDeadline, messageOf, subtleText, dimmedText, helperStateLabel, helperCapabilitySummary, searchSummary, localizeSourceText } from './connection-ui.js';
@@ -19,9 +20,14 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
     const [actions, setActions] = useState<Record<string, HostAction | undefined>>({});
     const [hostErrors, setHostErrors] = useState<Record<string, string | undefined>>({});
     const [details, setDetails] = useState<HelperHostDiagnostics | null>(null);
+    const [journalDetails, setJournalDetails] = useState<Record<string, HelperJournalSettings | undefined>>({});
+    const [journalDrafts, setJournalDrafts] = useState<Record<string, string | undefined>>({});
+    const [journalBusy, setJournalBusy] = useState<Record<string, boolean | undefined>>({});
+    const [journalErrors, setJournalErrors] = useState<Record<string, string | undefined>>({});
     const epoch = useRef(0);
     const mounted = useRef(false);
     const actionEpochs = useRef(new Map<string, number>());
+    const journalEpochs = useRef(new Map<string, number>());
     // Any host action invalidates status/config snapshots already in flight.
     const statusRevision = useRef(0);
     const visible = usePageVisible();
@@ -90,8 +96,77 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             epoch.current += 1;
             statusRevision.current += 1;
             actionEpochs.current.clear();
+            journalEpochs.current.clear();
         };
     }, [ssh]);
+    async function loadJournal(alias: string, clearError = true): Promise<void> {
+        const request = (journalEpochs.current.get(alias) ?? 0) + 1;
+        journalEpochs.current.set(alias, request);
+        const isCurrent = () => mounted.current && journalEpochs.current.get(alias) === request;
+        if (clearError) setJournalErrors(current => ({ ...current, [alias]: undefined }));
+        try {
+            const result = await withReadDeadline(ssh.journalSettings(alias), t('操作日志状态读取'));
+            if (!isCurrent())
+                return;
+            if (!result.ok)
+                setJournalErrors(current => ({ ...current, [alias]: result.error.message }));
+            else {
+                setJournalDetails(current => ({ ...current, [alias]: result.value }));
+            }
+        }
+        catch (reason) {
+            if (isCurrent())
+                setJournalErrors(current => ({ ...current, [alias]: messageOf(reason) }));
+        }
+    }
+
+    async function saveJournal(alias: string): Promise<void> {
+        const host = config?.hosts.find(item => item.alias === alias);
+        const raw = journalDrafts[alias] ?? String(host?.journal.configuredMaxOperations ?? '');
+        const maxOperations = Number(raw);
+        if (!Number.isSafeInteger(maxOperations) || maxOperations < OPERATION_JOURNAL_MIN) {
+            setJournalErrors(current => ({ ...current, [alias]: t('请输入至少 {value1} 的安全整数。', { value1: String(OPERATION_JOURNAL_MIN) }) }));
+            return;
+        }
+        const request = (journalEpochs.current.get(alias) ?? 0) + 1;
+        journalEpochs.current.set(alias, request);
+        const isCurrent = () => mounted.current && journalEpochs.current.get(alias) === request;
+        let refreshAfterFailure = false;
+        setJournalBusy(current => ({ ...current, [alias]: true }));
+        setJournalErrors(current => ({ ...current, [alias]: undefined }));
+        try {
+            const result = await withMutationDeadline(ssh.setJournalSettings(alias, maxOperations), t('应用操作日志容量并重连'));
+            if (!isCurrent())
+                return;
+            if (!result.ok) {
+                refreshAfterFailure = true;
+                setJournalErrors(current => ({ ...current, [alias]: result.error.message }));
+            }
+            else {
+                setJournalDetails(current => ({ ...current, [alias]: result.value }));
+                setConfig(current => current === null ? current : {
+                    ...current,
+                    hosts: current.hosts.map(item => item.alias === alias ? {
+                        ...item,
+                        journal: { configuredMaxOperations: result.value.configuredMaxOperations },
+                    } : item),
+                });
+                connectionStatus.refresh();
+            }
+        }
+        catch (reason) {
+            refreshAfterFailure = true;
+            if (isCurrent())
+                setJournalErrors(current => ({ ...current, [alias]: messageOf(reason) }));
+        }
+        finally {
+            if (isCurrent()) {
+                setJournalBusy(current => ({ ...current, [alias]: false }));
+                if (refreshAfterFailure) void loadJournal(alias, false);
+            }
+        }
+    }
+
     async function runHostAction(alias: string, action: HostAction): Promise<void> {
         const request = ++statusRevision.current;
         actionEpochs.current.set(alias, request);
@@ -141,6 +216,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
                 statusRevision.current += 1;
                 setActions(current => ({ ...current, [alias]: undefined }));
                 connectionStatus.refresh();
+                void loadJournal(alias);
             }
         }
     }
@@ -166,6 +242,10 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             const busy = action !== undefined;
             const canStop = action === 'connect' || action === 'retry'
                 || ['connected', 'degraded', 'installing', 'connecting', 'reconnecting'].includes(host.helper.status);
+            const journal = journalDetails[host.alias] ?? host.journal;
+            const journalDraft = journalDrafts[host.alias] ?? String(host.journal.configuredMaxOperations);
+            const journalLoading = journalBusy[host.alias] === true;
+            const journalOverRecommended = Number(journalDraft) > OPERATION_JOURNAL_RECOMMENDED_MAX;
             return (<div key={host.alias} role="group" aria-label={t('SSH 主机 {value1}', { value1: host.alias })} style={cardStyle}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ fontWeight: 600 }}>{host.alias}</div>
@@ -179,7 +259,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
               {host.helper.environment?.search.available === false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
               {(hostErrors[host.alias] || host.helper.error) && <div role="alert" style={{ marginTop: 6, color: 'var(--dsw-alias-label-error)', fontSize: 12 }}>{localizeSourceText(hostErrors[host.alias] || host.helper.error)}</div>}
               {host.helper.hint && <div style={{ marginTop: 6, ...subtleText }}>{localizeSourceText(host.helper.hint)}</div>}
-              <details><summary style={subtleText}>{t('连接详情')}</summary>
+              <details onToggle={(event) => { if (event.currentTarget.open && !journalLoading) void loadJournal(host.alias); }}><summary style={subtleText}>{t('连接详情')}</summary>
                 <div style={dimmedText}>Helper {host.helper.version || t('尚未握手')} · {helperCapabilitySummary(host.helper.capabilities)}</div>
                 {host.helper.environment?.search.available !== false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
               {(host.proxyJump || host.proxyCommand || host.identityFile) && (<div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -187,16 +267,37 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
                   {host.proxyCommand && <Pill>ProxyCommand</Pill>}
                   {host.identityFile && <Pill>{t('已配置密钥路径')}</Pill>}
                 </div>)}
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l2)', display: 'grid', gap: 7 }}>
+                  <strong style={{ fontSize: 12 }}>{t('Helper 操作日志')}</strong>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+                    <span>{t('操作日志上限')}</span>
+                    <Input aria-label={t('操作日志上限')} type="number" min={OPERATION_JOURNAL_MIN} step={1024}
+                      value={journalDraft} disabled={journalLoading}
+                      onChange={(event) => setJournalDrafts(current => ({ ...current, [host.alias]: event.target.value }))}/>
+                  </label>
+                  <div style={subtleText}>{t('推荐上限 {value1}；更高值会增加远端 helper 的内存占用。', { value1: String(OPERATION_JOURNAL_RECOMMENDED_MAX) })}</div>
+                  {journalOverRecommended && <div style={{ ...subtleText, color: 'var(--dsw-alias-state-warn-primary)' }}>{t('当前输入高于推荐上限，请确认远端内存余量。')}</div>}
+                  <div style={dimmedText}>{t('配置值：{value1}', { value1: String(journal.configuredMaxOperations) })}</div>
+                  {journal.effectiveMaxOperations !== undefined && <div style={dimmedText}>{t('实际生效：{value1}', { value1: String(journal.effectiveMaxOperations) })}</div>}
+                  {journal.operations !== undefined && journal.effectiveMaxOperations !== undefined && <div style={dimmedText}>{t('当前占用：{value1} / {value2}', { value1: String(journal.operations), value2: String(journal.effectiveMaxOperations) })}</div>}
+                  {journal.effectiveMaxOperations !== undefined && journal.effectiveMaxOperations !== journal.configuredMaxOperations &&
+                    <div role="alert" style={{ ...subtleText, color: 'var(--dsw-alias-state-warn-primary)' }}>{t('远端 helper 未应用该配置，请确认 helper 已升级到 0.13.6 或更新版本。')}</div>}
+                  <div><Button size="sm" variant="outline" disabled={journalLoading || busy} onClick={() => void saveJournal(host.alias)}>
+                    {journalLoading ? t('正在应用…') : t('保存并重连')}
+                  </Button></div>
+                  {journalErrors[host.alias] && <div role="alert" style={{ ...subtleText, color: 'var(--dsw-alias-label-error)' }}>{localizeSourceText(journalErrors[host.alias])}</div>}
+                  <div style={subtleText}>{t('应用后会断开并重连该主机，影响所有共享此 helper 的会话、终端和转发。')}</div>
+                </div>
               </details>
               <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {canStop ? (<Button size="sm" variant="outline" disabled={action === 'disconnect'} onClick={() => void runHostAction(host.alias, 'disconnect')}>
+                {canStop ? (<Button size="sm" variant="outline" disabled={action === 'disconnect' || journalLoading} onClick={() => void runHostAction(host.alias, 'disconnect')}>
                     {action === 'disconnect' ? t('正在停止…') : t('停止 / 断开')}
-                  </Button>) : (<Button size="sm" variant="primary" disabled={busy} onClick={() => void runHostAction(host.alias, 'connect')}>
+                  </Button>) : (<Button size="sm" variant="primary" disabled={busy || journalLoading} onClick={() => void runHostAction(host.alias, 'connect')}>
                     {busy ? t('处理中…') : t('连接')}
                   </Button>)}
                 {(host.helper.status === 'error' || host.helper.status === 'reconnecting' || host.helper.status === 'connecting') &&
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void runHostAction(host.alias, 'retry')}>{t('重试')}</Button>}
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void runHostAction(host.alias, 'diagnostics')}>{t('诊断')}</Button>
+                    <Button size="sm" variant="outline" disabled={busy || journalLoading} onClick={() => void runHostAction(host.alias, 'retry')}>{t('重试')}</Button>}
+                <Button size="sm" variant="ghost" disabled={busy || journalLoading} onClick={() => void runHostAction(host.alias, 'diagnostics')}>{t('诊断')}</Button>
               </div>
               {['connected', 'degraded'].includes(host.helper.status) &&
                     <small style={subtleText}>{t('断开会结束此连接管理的终端和转发，并中断传输。')}</small>}

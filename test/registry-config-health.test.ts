@@ -50,6 +50,7 @@ describe('SshRemoteService configuration during remote health failures', () => {
     const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
     Object.defineProperties(service, {
       helpers: { value: helpers },
+      helperSettings: { value: { maxOperations: vi.fn(() => 8192) } },
       legacyConfig: { value: { hosts: [] } },
     });
 
@@ -61,6 +62,7 @@ describe('SshRemoteService configuration during remote health failures', () => {
     expect(result.hosts[0]).toMatchObject({
       alias: 'down', host: 'down.example', port: 2222, user: 'alice',
       helper: { status: 'reconnecting', errorCode: 'SSH_NETWORK', retryable: true },
+      journal: { configuredMaxOperations: 8192 },
     });
     expect(result.hosts[1]).toMatchObject({
       alias: 'healthy', host: 'healthy.example', port: 22, user: 'bob',

@@ -1,5 +1,7 @@
 import { Context } from '@deepseek-ai/cordis';
+import { dshHomePath } from '@deepseek-ai/dsh-home-paths';
 import { RemoteHelperManager } from './helper/manager.js';
+import { HelperSettingsStore } from './helper/settings.js';
 import { hasConcreteSshAlias } from './ssh-config.js';
 import { SshRemoteService, LegacySshRemoteSettingsSchema, type LegacySshConfig } from './registry.js';
 import { executeRemoteShell, installRemoteShellRouter, RemoteShellProcessTracker } from './helper-shell.js';
@@ -51,9 +53,13 @@ export const Config = LegacySshRemoteSettingsSchema;
 
 export function apply(ctx: Context, config: LegacySshConfig) {
   const updatesFiber = ctx.inject(['pluginManager', 'profileContext'], scope => { new SshRemoteUpdates(scope); return () => {}; });
-  const helpers = new RemoteHelperManager({ aliasValidator: hasConcreteSshAlias });
+  const helperSettings = new HelperSettingsStore(dshHomePath('ssh-helper-settings.json'));
+  const helpers = new RemoteHelperManager({
+    aliasValidator: hasConcreteSshAlias,
+    maxOperationsForAlias: alias => helperSettings.maxOperations(alias),
+  });
   const shellProcesses = new RemoteShellProcessTracker();
-  const service = new SshRemoteService(ctx, helpers, config);
+  const service = new SshRemoteService(ctx, helpers, config, helperSettings);
   const resolveRemotePath = service.resolveRemotePath.bind(service);
   const fileIndex = new RemoteFileIndex(helpers, resolveRemotePath);
   const remoteSkills = mountRemoteSkills(ctx, helpers, resolveRemotePath);

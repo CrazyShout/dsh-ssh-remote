@@ -1,5 +1,11 @@
 # Changelog / 更新记录
 
+## Unreleased
+
+- SSH 连接设置的“连接详情”新增按主机配置的 Helper 操作日志上限，默认 4096，推荐上限 32768，也可输入更大的安全整数。面板显示配置值、握手后的实际值和当前占用；保存后只重连该主机。
+- helper 0.13.6 通过 initialize 接收 maxOperations，并在 health/status 返回当前 journal 用量。旧 helper 会继续报告 4096，面板明确提示配置未生效。
+- English: add a per-host Helper operation journal limit under SSH connection details. The default remains 4096, 32768 is recommended, and larger safe integers remain valid. Show configured/effective/current values and reconnect only the selected host. Helper 0.13.6 accepts maxOperations during initialize and reports live usage from health/status.
+
 ## 0.14.0
 
 - 兼容 DSH Forge 的空会话分支控件：首次只读取本地分支，搜索只查询，选定后才 fetch 单个远端分支；远端分支建立本地跟踪分支；基于当前 HEAD 创建并切换新分支。

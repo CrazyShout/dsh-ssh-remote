@@ -8,6 +8,7 @@ export interface DiscoveredHost {
   proxyJump: string;
   proxyCommand: string;
   helper: HelperHostStatus;
+  journal: HelperJournalSettings;
 }
 
 export interface HelperHostStatus {
@@ -30,6 +31,12 @@ export interface HelperHostDiagnostics extends HelperHostStatus {
   nextRetryAt: number;
   stderr: string;
   assetPath: string;
+}
+
+export interface HelperJournalSettings {
+  configuredMaxOperations: number;
+  effectiveMaxOperations?: number;
+  operations?: number;
 }
 
 export interface SshConfig {
@@ -82,6 +89,8 @@ export interface SshRemote {
   disconnectHost(alias: string): Promise<RemoteResult<HelperHostStatus>>;
   retryHost(alias: string): Promise<RemoteResult<HelperHostStatus>>;
   diagnostics(alias: string): Promise<RemoteResult<HelperHostDiagnostics>>;
+  journalSettings(alias: string): Promise<RemoteResult<HelperJournalSettings>>;
+  setJournalSettings(alias: string, maxOperations: number): Promise<RemoteResult<HelperJournalSettings>>;
   /** Re-probe the login-shell environment without reconnecting the helper. */
   refreshEnvironment(alias: string): Promise<RemoteResult<HelperHostStatus>>;
 }

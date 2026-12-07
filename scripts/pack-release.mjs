@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { loadHelperAsset } from '../lib/helper/installer.js';
 
 export const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
-export const expectedHelperSha256 = '95749359a6a0b6523fd34ac951eb78baf97757da4f5b8b0ab3aea7095ab14708';
+export const expectedHelperSha256 = '7a8fa36527d1b69cfed80c4416a4ab835a58fcef21a2dc4689ac2313b4d5990c';
 
 function exportPaths(value) {
   if (typeof value === 'string') return [value.replace(/^\.\//u, '')];
@@ -45,12 +45,12 @@ export function packRelease({ output = join(repositoryRoot, 'dist'), version } =
   }));
   validatePackage(manifest, packed.files.map(file => file.path), version);
   const helper = loadHelperAsset();
-  assert.equal(helper.sha256, expectedHelperSha256, 'Helper asset differs from the reviewed 0.13.5 build');
+  assert.equal(helper.sha256, expectedHelperSha256, 'Helper asset differs from the reviewed 0.13.6 build');
   const archive = join(target, packed.filename);
   const sha256 = createHash('sha256').update(readFileSync(archive)).digest('hex');
   const report = { name: manifest.name, version: manifest.version, filename: packed.filename,
     sha256, size: packed.size, unpackedSize: packed.unpackedSize, entryCount: packed.entryCount,
-    dshVersion: '0.2.0-rc.2', dshVersions: ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3'], helperVersion: '0.13.5', helperSha256: helper.sha256,
+    dshVersion: '0.2.0-rc.2', dshVersions: ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3'], helperVersion: '0.13.6', helperSha256: helper.sha256,
     commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repositoryRoot, encoding: 'utf8' }).trim() };
   writeFileSync(join(target, 'SHA256SUMS'), `${sha256}  ${packed.filename}\n`);
   writeFileSync(join(target, 'release-manifest.json'), JSON.stringify(report, null, 2) + '\n');

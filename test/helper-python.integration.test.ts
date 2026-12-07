@@ -130,6 +130,60 @@ describe('Python remote helper v1', () => {
       .resolves.toEqual({ path: await realpath(join(loginBin, command)) });
   }, integrationTimeout);
 
+  it('applies a per-session operation journal limit and reports live usage', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-helper-journal-')); temporary.push(root);
+    const rpc = new RpcClient(); clients.push(rpc); await rpc.hello;
+    const initialized = await rpc.request('initialize', {
+      clientId: 'journal-limit', maxOperations: 65_536,
+    });
+    expect(initialized.limits).toMatchObject({
+      maxOperations: 65_536,
+      recommendedMaxOperations: 32_768,
+      minOperations: 1_024,
+    });
+    await rpc.request('workspace/open', {
+      path: root, access: 'read-only', workspaceId: 'journal-workspace', operationId: 'journal-open',
+    });
+    await expect(rpc.request('health/status')).resolves.toMatchObject({
+      operations: 1, maxOperations: 65_536,
+    });
+    await rpc.request('workspace/close', {
+      workspaceId: 'journal-workspace', operationId: 'journal-close',
+    });
+
+    const invalid = new RpcClient(); clients.push(invalid); await invalid.hello;
+    await expect(invalid.request('initialize', {
+      clientId: 'journal-invalid', maxOperations: 1_023,
+    })).rejects.toMatchObject({ code: 'E_INVALID_PARAMS' });
+  }, integrationTimeout);
+  it('enforces the configured journal boundary and recovers after pruning', () => {
+    const program = String.raw`
+import importlib.util,json,threading,time,sys
+spec=importlib.util.spec_from_file_location('helper',sys.argv[1])
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+server=m.Server();initialized=server.dispatch('initialize',{'clientId':'journal-boundary','maxOperations':m.MIN_OPERATIONS})
+assert initialized['limits']['maxOperations']==m.MIN_OPERATIONS
+stamp=time.monotonic()
+server.operations={str(i):('digest',{},stamp) for i in range(m.MIN_OPERATIONS)}
+server.operation_locks={str(i):threading.Lock() for i in range(m.MIN_OPERATIONS)}
+try:
+ server.dispatch('workspace/open',{'path':'/does-not-matter','workspaceId':'new','operationId':'new'})
+ raise AssertionError('configured journal limit was not enforced')
+except m.RpcError as error:
+ assert error.code=='E_RESOURCE_LIMIT',error.code
+server.operations.pop('0');server.operation_locks.pop('0')
+try:
+ server.dispatch('workspace/open',{'path':'/does-not-matter','workspaceId':'new','operationId':'new'})
+except m.RpcError as error:
+ assert error.code!='E_RESOURCE_LIMIT',error.code
+print(json.dumps({'enforced':True,'recovered':True}))
+`;
+    const result = spawnSync('python3', ['-c', program, helper], {
+      encoding: 'utf8', timeout: 5_000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ enforced: true, recovered: true });
+  });
   it('cancels RESERVED process allocations before they can publish a late live terminal', () => {
     const program = String.raw`
 import importlib.util,json,threading,tempfile,sys
