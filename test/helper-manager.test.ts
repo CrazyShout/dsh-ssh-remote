@@ -866,6 +866,47 @@ describe('RemoteHelperManager', () => {
     await manager.dispose();
   });
 
+  it('passes the per-host journal limit into initialize and reads live usage', async () => {
+    let initialize: Record<string, unknown> | undefined;
+    const spawnProcess = vi.fn((_command: string, args: readonly string[]) => {
+      const child = new FakeChild();
+      if (String(args.at(-1)).includes('connect --stdio')) {
+        helperPeer(child, { onRequest(frame, peer) {
+          if (frame.method === 'initialize') initialize = frame.params;
+          if (frame.method !== 'health/status') return false;
+          peer.stdout.write(encodeDshRpcFrame({
+            dshRpc: '1', id: frame.id,
+            result: { operations: 3, maxOperations: 8192 },
+          }));
+          return true;
+        } });
+      } else {
+        child.stdin.once('finish', () => {
+          child.exitCode = 0;
+          queueMicrotask(() => child.emit('close', 0, null));
+        });
+      }
+      return child as unknown as ReturnType<typeof spawn>;
+    });
+    const manager = new RemoteHelperManager({
+      assetPath: await helperAsset(),
+      spawnProcess: spawnProcess as never,
+      capabilities: { sessionTypeSupported: true },
+      healthIntervalMs: 0,
+      maxOperationsForAlias: alias => alias === 'gpu' ? 8192 : 4096,
+    });
+    try {
+      await manager.client('gpu');
+      expect(initialize?.maxOperations).toBe(8192);
+      expect(manager.status('gpu')).toMatchObject({ requestedMaxOperations: 8192 });
+      await expect(manager.journalStatus('gpu')).resolves.toEqual({
+        effectiveMaxOperations: 8192,
+        operations: 3,
+      });
+    } finally {
+      await manager.dispose();
+    }
+  });
   it('reports degraded when resume, PTY, or restricted sandbox capabilities are absent', async () => {
     const path = await helperAsset();
     const degradedCapabilities = {

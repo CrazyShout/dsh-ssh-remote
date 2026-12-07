@@ -93,8 +93,8 @@ Harness 会把精确映射保存在 `$DSH_HOME/ssh-workspace-anchors.json`，anc
   路径，拒绝 `..`、NUL 和符号链接穿越。
 - 文件与进程 mutation 都携带稳定 `operationId`。只有密码学恢复到同一 server session
   后，断线 mutation 才允许最多重放一次。
-- 输出、资源、并发请求、operation journal 和 retention 全部有硬上限；完成记录只会在
-  超过恢复安全窗口后过期。
+- 输出、资源、并发请求和 retention 有硬上限；普通 operation journal 的容量可按 SSH alias
+  配置为至少 1024 的安全整数，默认和推荐值均为 65536。完成记录只会在超过恢复安全窗口后过期。
 - 只有用户明确确认迁移时才写入独立 SSH 配置片段及 Include；启动和升级不写入。私钥内容与 known_hosts 不变。
 
 POSIX 没有通用的「仅当路径仍指向 inode X 时 rename」原语。helper 会串行化自身写入、
@@ -229,8 +229,10 @@ Removing the anchor and the last routing hooks requires an upstream first-class
 - File and process mutations carry stable `operationId` values. A disconnected
   mutation is replayed at most once, only after the same server session was
   cryptographically resumed.
-- Output, resources, active requests, operation journals, and retention are all
-  bounded. Completed journal entries expire only after the resume-safety window.
+- Output, resources, active requests, and retention are bounded. Each SSH alias can
+  configure its ordinary operation journal as a safe integer of at least 1024; the
+  default and recommended limit are both 65536. Completed journal entries expire only
+  after the resume-safety window.
 - The plugin never changes `~/.ssh/config`, private keys, or known_hosts.
 
 POSIX does not offer a universal atomic “rename only if this pathname still

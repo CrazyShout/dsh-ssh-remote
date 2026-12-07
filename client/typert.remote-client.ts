@@ -1,4 +1,4 @@
-import { sshInvocations } from 'dsh-ssh-remote/ssh-schema';
+import { OPERATION_JOURNAL_MIN, sshInvocations } from 'dsh-ssh-remote/ssh-schema';
 import type { SshRemote } from 'dsh-ssh-remote/ssh';
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol';
 import { editorInvocations } from './editor-schema.js';
@@ -31,6 +31,7 @@ function object(value: unknown, label: string): Record<string, unknown> {
 }
 
 const stringSchema = { parse(value: unknown) { if (typeof value !== 'string') throw new Error('expected string'); return value; } };
+const maxOperationsSchema = { parse(value: unknown) { if (!Number.isSafeInteger(value) || Number(value) < OPERATION_JOURNAL_MIN) throw new Error('invalid maxOperations'); return value; } };
 const helperStatusSchema = {
   parse(value: unknown) {
     const row = object(value, 'helper status');
@@ -53,6 +54,20 @@ const helperStatusSchema = {
     return value;
   },
 };
+const journalSettingsSchema = {
+  parse(value: unknown) {
+    const row = object(value, 'helper journal settings');
+    if (!Number.isSafeInteger(row.configuredMaxOperations) || Number(row.configuredMaxOperations) < OPERATION_JOURNAL_MIN) {
+      throw new Error('journal configuredMaxOperations must be a safe integer at or above the minimum');
+    }
+    for (const [key, minimum] of [['effectiveMaxOperations', OPERATION_JOURNAL_MIN], ['operations', 0]] as const) {
+      if (row[key] !== undefined && (!Number.isSafeInteger(row[key]) || Number(row[key]) < minimum)) {
+        throw new Error(`journal ${key} must be a safe integer of at least ${minimum}`);
+      }
+    }
+    return value;
+  },
+};
 const configSchema = {
   parse(value: unknown) {
     const config = object(value, 'SSH config');
@@ -65,6 +80,7 @@ const configSchema = {
       }
       if (typeof host.port !== 'number') throw new Error('host.port must be a number');
       helperStatusSchema.parse(host.helper);
+      journalSettingsSchema.parse(host.journal);
     }
     return value;
   },
@@ -161,8 +177,8 @@ const releaseCheckSchema = { parse(value: unknown) {
 export const TYPERT_REMOTE = {
   package: 'dsh-ssh-remote',
   descriptors: [
-    ...sshInvocations({ string: stringSchema, boolean: booleanSchema, selections: selectionsSchema,
-      SshConfig: configSchema, HelperHostStatuses: statusesSchema, RemoteWorkspaceInfo: workspaceInfoSchema,
+    ...sshInvocations({ string: stringSchema, boolean: booleanSchema, maxOperations: maxOperationsSchema, selections: selectionsSchema,
+      SshConfig: configSchema, HelperHostStatuses: statusesSchema, HelperJournalSettings: journalSettingsSchema, RemoteWorkspaceInfo: workspaceInfoSchema,
       RemoteDirectoryListing: directoryListingSchema, SshWorkspaceAnchor: workspaceAnchorSchema, HelperHostStatus: helperStatusSchema,
       HelperHostDiagnostics: diagnosticsSchema, MigrationPreview: migrationObject, MigrationResult: migrationObject }),
     ...editorInvocations,

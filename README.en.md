@@ -85,7 +85,7 @@ Run `ssh devbox`, verify the host fingerprint on first login, then `exit`. The p
 ssh -o BatchMode=yes devbox true
 ~~~
 
-Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper; host diagnostics are in **Settings → Built-in plugins → SSH Remote**. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
+Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper; host diagnostics are in **Settings → Plugins → SSH connections**. Open **Connection details** for a host to set its Helper operation journal limit. The default and recommended limit are both 65536, and larger safe integers remain valid. Applying the value reconnects that host and affects every session sharing the helper. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
 
 ## Requirements and limits
 

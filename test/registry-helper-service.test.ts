@@ -13,6 +13,12 @@ function status(state: 'connected' | 'disconnected') {
   };
 }
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
 describe('SshRemoteService helper lifecycle facade', () => {
   it('exposes connect, disconnect, retry and redacted diagnostics views', async () => {
     let current = status('disconnected');
@@ -34,6 +40,8 @@ describe('SshRemoteService helper lifecycle facade', () => {
     const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
     Object.defineProperties(service, {
       helpers: { value: helpers },
+      hostOperations: { value: new Map() },
+      helperSettings: { value: { maxOperations: vi.fn(() => 4096), setMaxOperations: vi.fn() } },
       assertHelperAlias: { value: () => {} },
     });
 
@@ -50,6 +58,76 @@ describe('SshRemoteService helper lifecycle facade', () => {
     expect(helpers.retry).toHaveBeenCalledWith('gpu');
   });
 
+  it('persists a journal limit, reconnects that host and returns live usage', async () => {
+    let configured = 4096;
+    const order: string[] = [];
+    const helpers = {
+      journalStatus: vi.fn(async () => ({ effectiveMaxOperations: configured, operations: 2 })),
+      close: vi.fn(async () => { order.push('close'); }),
+      client: vi.fn(async () => { order.push('connect'); return {}; }),
+    };
+    const helperSettings = {
+      maxOperations: vi.fn(() => configured),
+      setMaxOperations: vi.fn(async (_alias: string, value: number) => {
+        order.push('save');
+        configured = value;
+        return value;
+      }),
+    };
+    const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
+    Object.defineProperties(service, {
+      helpers: { value: helpers },
+      hostOperations: { value: new Map() },
+      helperSettings: { value: helperSettings },
+      assertHelperAlias: { value: () => {} },
+    });
+
+    await expect(service.setJournalSettings('gpu', 65_536)).resolves.toEqual({
+      configuredMaxOperations: 65_536,
+      effectiveMaxOperations: 65_536,
+      operations: 2,
+    });
+    expect(helperSettings.setMaxOperations).toHaveBeenCalledWith('gpu', 65_536);
+    expect(order).toEqual(['save', 'close', 'connect']);
+    await expect(service.setJournalSettings('gpu', 1023)).rejects.toThrow(/at least/u);
+    expect(helpers.close).toHaveBeenCalledTimes(1);
+  });
+  it('serializes save-and-reconnect against a later disconnect for the same alias', async () => {
+    const releaseConnect = deferred();
+    let clientCalls = 0;
+    let closeCalls = 0;
+    const helpers = {
+      journalStatus: vi.fn(async () => ({ effectiveMaxOperations: 8192, operations: 0 })),
+      close: vi.fn(async () => { closeCalls += 1; }),
+      status: vi.fn(() => status('disconnected')),
+      client: vi.fn(async () => {
+        clientCalls += 1;
+        if (clientCalls === 1) await releaseConnect.promise;
+        return {};
+      }),
+    };
+    const helperSettings = {
+      maxOperations: vi.fn(() => 8192),
+      setMaxOperations: vi.fn(async () => 8192),
+    };
+    const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
+    Object.defineProperties(service, {
+      helpers: { value: helpers },
+      helperSettings: { value: helperSettings },
+      hostOperations: { value: new Map() },
+      assertHelperAlias: { value: () => {} },
+    });
+
+    const saving = service.setJournalSettings('gpu', 8192);
+    await vi.waitFor(() => expect(clientCalls).toBe(1));
+    const disconnecting = service.disconnectHost('gpu');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(closeCalls).toBe(1);
+    releaseConnect.resolve();
+    await saving;
+    await disconnecting;
+    expect(closeCalls).toBe(2);
+  });
   it('re-probes the live environment without reconnecting the helper', async () => {
     let current = status('connected');
     const helpers = {
@@ -64,6 +142,8 @@ describe('SshRemoteService helper lifecycle facade', () => {
     const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
     Object.defineProperties(service, {
       helpers: { value: helpers },
+      hostOperations: { value: new Map() },
+      helperSettings: { value: { maxOperations: vi.fn(() => 4096), setMaxOperations: vi.fn() } },
       assertHelperAlias: { value: () => {} },
     });
 

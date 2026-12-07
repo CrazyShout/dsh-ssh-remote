@@ -1,4 +1,4 @@
-import { sshInvocations } from '../shared/ssh-schema.js';
+import { OPERATION_JOURNAL_MIN, sshInvocations } from '../shared/ssh-schema.js';
 import { z } from 'zod';
 import { editorInvocations } from './editor-schema.js';
 import { fileSearchInvocations } from './file-search-schema.js';
@@ -21,6 +21,11 @@ const helperStatus = z.object({
     available: z.boolean(), path: string.optional(), version: string.optional(), error: string.optional(),
   }) }).optional(),
 });
+const journalSettings = z.object({
+  configuredMaxOperations: z.number().int().min(OPERATION_JOURNAL_MIN),
+  effectiveMaxOperations: z.number().int().min(OPERATION_JOURNAL_MIN).optional(),
+  operations: z.number().int().min(0).optional(),
+});
 const host = z.object({
   alias: string,
   host: string,
@@ -30,6 +35,7 @@ const host = z.object({
   proxyJump: string,
   proxyCommand: string,
   helper: helperStatus,
+  journal: journalSettings,
 });
 const config = z.object({
   configPath: string,
@@ -64,6 +70,7 @@ const diagnostics = helperStatus.extend({
   assetPath: string,
 });
 
+const maxOperations = z.number().int().min(OPERATION_JOURNAL_MIN).max(Number.MAX_SAFE_INTEGER);
 const selections = z.array(z.object({ name: string.max(256), alias: string.max(128) })).max(200);
 const legacyHost = z.object({ name: string, alias: string, host: string, port: z.number(), user: string, identityFile: string, proxyJump: string, error: string.optional() });
 const configPair = z.object({ config: string, fragment: string });
@@ -83,8 +90,8 @@ export const TYPERT = {
   face: 'host',
   schemas: [],
   invocations: [
-    ...sshInvocations({ string, boolean: z.boolean(), selections, token: string.uuid(), id: string.uuid(),
-      SshConfig: config, HelperHostStatuses: z.record(string, helperStatus), RemoteWorkspaceInfo: workspaceInfo,
+    ...sshInvocations({ string, boolean: z.boolean(), maxOperations, selections, token: string.uuid(), id: string.uuid(),
+      SshConfig: config, HelperHostStatuses: z.record(string, helperStatus), HelperJournalSettings: journalSettings, RemoteWorkspaceInfo: workspaceInfo,
       RemoteDirectoryListing: directoryListing, SshWorkspaceAnchor: workspaceAnchor, HelperHostStatus: helperStatus,
       HelperHostDiagnostics: diagnostics, MigrationPreview: migrationPreview, MigrationResult: migrationResult }),
     ...editorInvocations,

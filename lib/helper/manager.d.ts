@@ -27,6 +27,11 @@ export interface RemoteHelperStatus {
     retryable?: boolean;
     hint?: string;
     environment?: RemoteEnvironment;
+    requestedMaxOperations?: number;
+}
+export interface RemoteHelperJournalStatus {
+    effectiveMaxOperations?: number;
+    operations?: number;
 }
 export interface RemoteHelperDiagnostics extends RemoteHelperStatus {
     assetPath: string;
@@ -44,6 +49,7 @@ export interface RemoteHelperManagerOptions extends RemoteHelperInstallerOptions
     clientName?: string;
     clientVersion?: string;
     retentionMs?: number;
+    maxOperationsForAlias?: (alias: string) => number;
     random?: () => number;
     now?: () => number;
 }
@@ -63,6 +69,7 @@ export declare class RemoteHelperManager {
     private readonly clientName;
     private readonly clientVersion;
     private readonly retentionMs;
+    private readonly maxOperationsForAlias;
     private readonly aliasValidator;
     private readonly random;
     private readonly now;
@@ -80,6 +87,8 @@ export declare class RemoteHelperManager {
     close(uriOrAlias: string): Promise<void>;
     dispose(): Promise<void>;
     private connect;
+    /** Read the live operation journal count without opening a disconnected host. */
+    journalStatus(uriOrAlias: string): Promise<RemoteHelperJournalStatus>;
     /** Explicit refresh rechecks dependencies without interrupting a live task. */
     refreshEnvironment(uriOrAlias: string): Promise<void>;
     private checkEnvironment;

@@ -29,6 +29,8 @@ import type {
 } from './protocol.js';
 import { parseSshUri } from '../types.js';
 import { classifyConnectionError, type ConnectionFailure } from './connection-error.js';
+import { OPERATION_JOURNAL_DEFAULT_MAX } from '../../shared/ssh-schema.js';
+import { normalizeOperationJournalMax } from './settings.js';
 
 export interface RemoteEnvironment {
   search: { available: boolean; path?: string; version?: string; error?: string };
@@ -60,6 +62,12 @@ export interface RemoteHelperStatus {
   retryable?: boolean;
   hint?: string;
   environment?: RemoteEnvironment;
+  requestedMaxOperations?: number;
+}
+
+export interface RemoteHelperJournalStatus {
+  effectiveMaxOperations?: number;
+  operations?: number;
 }
 
 export interface RemoteHelperDiagnostics extends RemoteHelperStatus {
@@ -80,6 +88,7 @@ export interface RemoteHelperManagerOptions extends RemoteHelperInstallerOptions
   clientName?: string;
   clientVersion?: string;
   retentionMs?: number;
+  maxOperationsForAlias?: (alias: string) => number;
   random?: () => number;
   now?: () => number;
 }
@@ -112,6 +121,7 @@ interface ManagedHelper {
   failure?: ConnectionFailure;
   environment?: RemoteEnvironment;
   environmentEpoch?: number;
+  requestedMaxOperations?: number;
   resumeDeadline?: number;
 }
 
@@ -131,6 +141,7 @@ export class RemoteHelperManager {
   private readonly clientName: string;
   private readonly clientVersion: string;
   private readonly retentionMs: number;
+  private readonly maxOperationsForAlias: (alias: string) => number;
   private readonly aliasValidator: ((alias: string) => boolean) | undefined;
   private readonly random: () => number;
   private readonly now: () => number;
@@ -149,6 +160,7 @@ export class RemoteHelperManager {
     this.clientName = options.clientName ?? 'dsh-ssh-remote';
     this.clientVersion = options.clientVersion ?? '0.13.1';
     this.retentionMs = options.retentionMs ?? 120_000;
+    this.maxOperationsForAlias = options.maxOperationsForAlias ?? (() => OPERATION_JOURNAL_DEFAULT_MAX);
     this.aliasValidator = options.aliasValidator;
     this.random = options.random ?? Math.random;
     this.now = options.now ?? Date.now;
@@ -282,6 +294,7 @@ export class RemoteHelperManager {
     entry.resumeToken = undefined;
     entry.resumeDeadline = undefined;
     entry.sessionId = undefined;
+    entry.requestedMaxOperations = undefined;
     entry.pending = undefined;
     entry.attempt = 0;
     entry.nextRetryAt = undefined;
@@ -358,13 +371,16 @@ export class RemoteHelperManager {
         ));
       });
       client.onClose((reason) => this.onClientClosed(entry, generation, client as RemoteHelperRpcClient, reason));
+      const maxOperations = normalizeOperationJournalMax(this.maxOperationsForAlias(entry.alias));
       await client.initialize({
         clientId: entry.clientId,
         clientName: this.clientName,
         clientVersion: this.clientVersion,
         ...(entry.resumeToken === undefined ? {} : { resumeToken: entry.resumeToken }),
         retentionMs: this.retentionMs,
+        maxOperations,
       }, { timeoutMs: this.initializeTimeoutMs, signal: controller.signal });
+      entry.requestedMaxOperations = maxOperations;
       this.assertCurrent(entry, generation, client);
       await client.call('health/ping', { nonce: randomUUID() }, { timeoutMs: this.healthTimeoutMs, signal: controller.signal });
       this.assertCurrent(entry, generation, client);
@@ -428,6 +444,25 @@ export class RemoteHelperManager {
     } finally {
       if (entry.connectController === controller) entry.connectController = undefined;
     }
+  }
+
+  /** Read the live operation journal count without opening a disconnected host. */
+  async journalStatus(uriOrAlias: string): Promise<RemoteHelperJournalStatus> {
+    const alias = normalizeAlias(uriOrAlias);
+    const entry = this.entries.get(alias);
+    if (!entry?.client || !['connected', 'degraded'].includes(entry.state)) return {};
+    const effective = safeCount(entry.limits?.maxOperations);
+    const status = await entry.client.call<{ maxOperations?: unknown; operations?: unknown }>(
+      'health/status',
+      {},
+      { timeoutMs: 5_000 },
+    );
+    const effectiveMaxOperations = safeCount(status.maxOperations) ?? effective;
+    const operations = safeCount(status.operations);
+    return {
+      ...(effectiveMaxOperations === undefined ? {} : { effectiveMaxOperations }),
+      ...(operations === undefined ? {} : { operations }),
+    };
   }
 
   /** Explicit refresh rechecks dependencies without interrupting a live task. */
@@ -652,6 +687,7 @@ export class RemoteHelperManager {
       ...(entry.sessionId === undefined ? {} : { sessionId: entry.sessionId }),
       ...(entry.capabilities === undefined ? {} : { capabilities: entry.capabilities }),
       ...(entry.limits === undefined ? {} : { limits: entry.limits }),
+      ...(entry.requestedMaxOperations === undefined ? {} : { requestedMaxOperations: entry.requestedMaxOperations }),
       ...(entry.lastError === undefined ? {} : { lastError: entry.lastError }),
       ...(entry.lastConnectedAt === undefined ? {} : { lastConnectedAt: entry.lastConnectedAt }),
       ...(entry.lastHealthAt === undefined ? {} : { lastHealthAt: entry.lastHealthAt }),
@@ -971,6 +1007,10 @@ function appendDiagnostic(current: string, chunk: string): string {
   let start = bytes.length - HELPER_STDERR_MAX_BYTES;
   while (start < bytes.length && (bytes[start] & 0xc0) === 0x80) start += 1;
   return bytes.subarray(start).toString('utf8');
+}
+
+function safeCount(value: unknown): number | undefined {
+  return Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : undefined;
 }
 
 function clampRandom(value: number): number {
