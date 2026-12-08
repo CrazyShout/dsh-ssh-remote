@@ -2,6 +2,8 @@
 
 [English](README.en.md) · [下载 0.14.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.14.0) · [更新记录](CHANGELOG.md) · [排错](docs/TROUBLESHOOTING.md)
 
+> **关于 DSH 官方 SSH：** 官方的实验性 Environment 已能把 Agent 工具放到 SSH 主机运行，但不接管界面里的文件树、终端和差异视图。本项目暂不归档。只需要 Agent 远程执行可先在隔离配置中试用官方方案；已有远程工作区或会话的用户请先看[试用、迁移和回退说明](docs/OFFICIAL-SSH.md)，不要直接删旧配置。
+
 **远程开发，像在本地一样顺手。**
 
 在 DeepSeek Harness 中打开 SSH 工作区，用原生文件面板和终端开发。复用 `~/.ssh/config`，支持远程编辑、`@` 文件引用、端口转发和文件传输，无需在服务器运行完整 DSH。
