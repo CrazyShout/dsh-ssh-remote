@@ -763,6 +763,67 @@ describe('RemoteHelperManager', () => {
     await manager.dispose();
   });
 
+  it.each(['lost-initialize', 'lost-first-ping', 'repeated-denial'] as const)(
+    'recovers only once from an orphaned initialization (%s)', async scenario => {
+      const identities: { id: unknown; token: unknown }[] = [];
+      let connections = 0;
+      const spawnProcess = vi.fn((_command: string, args: readonly string[]) => {
+        const child = new FakeChild();
+        if (!String(args.at(-1)).includes('connect --stdio')) {
+          child.stdin.once('finish', () => { child.exitCode = 0; child.emit('close', 0, null); });
+          return child;
+        }
+        const connection = ++connections;
+        helperPeer(child, { resumed: scenario === 'lost-first-ping' && connection === 2, onRequest(frame) {
+          if (frame.method === 'initialize') {
+            const id = frame.params?.clientId, token = frame.params?.resumeToken;
+            identities.push({ id, token });
+            if (scenario === 'lost-initialize' && connection === 1) {
+              child.kill();
+              return true;
+            }
+            if (scenario === 'repeated-denial' || (connection === 2 && token === undefined)) {
+              child.stdout.write(encodeDshRpcFrame({ dshRpc: '1', id: frame.id!, error: {
+                code: 'E_RESUME_DENIED', message: 'invalid resume token', retryable: false,
+              } }));
+              return true;
+            }
+          }
+          if (scenario === 'lost-first-ping' && connection === 1 && frame.method === 'health/ping') {
+            child.kill();
+            return true;
+          }
+          return false;
+        } });
+        return child;
+      });
+      const manager = new RemoteHelperManager({
+        assetPath: await helperAsset(), spawnProcess: spawnProcess as never,
+        capabilities: { sessionTypeSupported: true }, healthIntervalMs: 0,
+        reconnectBaseMs: 10, reconnectMaxMs: 10, random: () => 0.5,
+      });
+      try {
+        if (scenario === 'repeated-denial') {
+          await expect(manager.client('gpu')).rejects.toMatchObject({ code: 'E_RESUME_DENIED' });
+          expect(identities).toHaveLength(2);
+          expect(identities[1]?.id).not.toBe(identities[0]?.id);
+          expect(manager.status('gpu').nextRetryAt).toBeUndefined();
+        } else {
+          await expect(manager.client('gpu')).rejects.toThrow();
+          await vi.waitFor(() => expect(manager.status('gpu').state).toBe('connected'));
+          expect(identities[1]).toEqual({
+            id: identities[0]?.id, token: scenario === 'lost-first-ping' ? 'resume-1' : undefined,
+          });
+          if (scenario === 'lost-initialize') {
+            expect(identities).toHaveLength(3);
+            expect(identities[2]?.id).not.toBe(identities[0]?.id);
+            expect(identities[2]?.token).toBeUndefined();
+          } else expect(identities).toHaveLength(2);
+        }
+      } finally { await manager.dispose(); }
+    },
+  );
+
   it('keeps one facade and replays at most once only after verified session resume', async () => {
     const path = await helperAsset();
     let connectCount = 0;

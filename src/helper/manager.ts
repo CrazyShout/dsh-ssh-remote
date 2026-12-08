@@ -306,7 +306,7 @@ export class RemoteHelperManager {
     this.listeners.clear();
   }
 
-  private async connect(entry: ManagedHelper, generation: number): Promise<RemoteHelperRpcClient> {
+  private async connect(entry: ManagedHelper, generation: number, freshRetry = false): Promise<RemoteHelperRpcClient> {
     let child: ChildProcess | undefined;
     let client: RemoteHelperRpcClient | undefined;
     const controller = new AbortController();
@@ -366,10 +366,12 @@ export class RemoteHelperManager {
         retentionMs: this.retentionMs,
       }, { timeoutMs: this.initializeTimeoutMs, signal: controller.signal });
       this.assertCurrent(entry, generation, client);
+      // The helper has already reserved this client ID. Keep the receipt even
+      // if the transport drops during the first health probe.
+      entry.resumeToken = client.session.resumeToken;
       await client.call('health/ping', { nonce: randomUUID() }, { timeoutMs: this.healthTimeoutMs, signal: controller.signal });
       this.assertCurrent(entry, generation, client);
 
-      entry.resumeToken = client.session.resumeToken;
       entry.helperVersion = client.hello.helperVersion;
       entry.sessionId = client.sessionId;
       entry.capabilities = client.capabilities;
@@ -391,7 +393,8 @@ export class RemoteHelperManager {
     } catch (error) {
       const restartWithFreshSession = error instanceof RemoteHelperRpcError
         && error.code === 'E_RESUME_DENIED'
-        && entry.resumeToken !== undefined
+        && !freshRetry
+        && !client?.sessionId
         && this.isCurrent(entry, generation);
       if (client !== undefined) {
         if (entry.client === client) entry.client = undefined;
@@ -409,7 +412,7 @@ export class RemoteHelperManager {
         entry.limits = undefined;
         entry.hello = undefined;
         entry.lastError = 'remote helper session expired; starting a fresh session';
-        return this.connect(entry, generation);
+        return this.connect(entry, generation, true);
       }
       if (this.isCurrent(entry, generation)) {
         entry.client = undefined;
@@ -419,7 +422,9 @@ export class RemoteHelperManager {
         }
         const message = redactHelperDiagnostic(messageOf(error));
         entry.lastError = entry.stderr && !message.includes(entry.stderr) ? `${message}: ${entry.stderr}` : message;
-        entry.failure = classifyConnectionError(error, entry.stderr, Boolean(client?.sessionId));
+        // A valid hello already proves SSH reached the helper. A transport
+        // close after that point is retryable even before initialize returns.
+        entry.failure = classifyConnectionError(error, entry.stderr, client?.hello !== undefined);
         entry.attempt += 1;
         this.setState(entry, 'error');
         this.scheduleReconnect(entry, generation);
