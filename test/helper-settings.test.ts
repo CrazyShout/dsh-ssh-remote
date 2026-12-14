@@ -9,7 +9,7 @@ import {
 import {
   OPERATION_JOURNAL_DEFAULT_MAX,
   OPERATION_JOURNAL_MIN,
-  OPERATION_JOURNAL_RECOMMENDED_MAX,
+  OPERATION_JOURNAL_MAX,
 } from '../shared/ssh-schema.js';
 
 const temporary: string[] = [];
@@ -30,30 +30,31 @@ describe('helper journal settings', () => {
     const store = new HelperSettingsStore(file);
     expect(store.maxOperations('alpha')).toBe(OPERATION_JOURNAL_DEFAULT_MAX);
     await store.setMaxOperations('alpha', 8192);
-    await store.setMaxOperations('beta', 65536);
+    await store.setMaxOperations('beta', 32768);
     expect(store.maxOperations('alpha')).toBe(8192);
-    expect(store.maxOperations('beta')).toBe(65536);
+    expect(store.maxOperations('beta')).toBe(32768);
     await store.dispose();
 
     const restored = new HelperSettingsStore(file);
     expect(restored.maxOperations('alpha')).toBe(8192);
-    expect(restored.maxOperations('beta')).toBe(65536);
+    expect(restored.maxOperations('beta')).toBe(32768);
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
       version: 1,
       hosts: {
         alpha: { maxOperations: 8192 },
-        beta: { maxOperations: 65536 },
+        beta: { maxOperations: 32768 },
       },
     });
     await restored.dispose();
   });
 
-  it('allows values above the recommendation but rejects unsafe or too-small values', () => {
-    expect(normalizeOperationJournalMax(OPERATION_JOURNAL_RECOMMENDED_MAX + 1))
-      .toBe(OPERATION_JOURNAL_RECOMMENDED_MAX + 1);
-    expect(() => normalizeOperationJournalMax(OPERATION_JOURNAL_MIN - 1)).toThrow(/at least/u);
-    expect(() => normalizeOperationJournalMax(1.5)).toThrow(/safe integer/u);
-    expect(() => normalizeOperationJournalMax(Number.MAX_SAFE_INTEGER + 1)).toThrow(/safe integer/u);
+  it('rejects out-of-range values and accepts both boundaries', () => {
+    expect(OPERATION_JOURNAL_DEFAULT_MAX).toBe(4096);
+    expect(normalizeOperationJournalMax(OPERATION_JOURNAL_MIN)).toBe(OPERATION_JOURNAL_MIN);
+    expect(normalizeOperationJournalMax(OPERATION_JOURNAL_MAX)).toBe(OPERATION_JOURNAL_MAX);
+    for (const value of [OPERATION_JOURNAL_MAX + 1, OPERATION_JOURNAL_MIN - 1, 1.5, '4096', Number.MAX_SAFE_INTEGER, null]) {
+      expect(() => normalizeOperationJournalMax(value)).toThrow(/integer from 1024 to 32768/u);
+    }
   });
 
   it('fails closed when the settings file is corrupt', async () => {

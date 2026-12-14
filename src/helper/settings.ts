@@ -5,6 +5,8 @@ import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write';
 import {
   OPERATION_JOURNAL_DEFAULT_MAX,
   OPERATION_JOURNAL_MIN,
+  OPERATION_JOURNAL_MAX,
+  isOperationJournalLimit,
 } from '../../shared/ssh-schema.js';
 
 interface StoredHostSettings {
@@ -18,10 +20,10 @@ interface StoredSettings {
 
 /** Validate the configurable operation journal capacity without silently clamping it. */
 export function normalizeOperationJournalMax(value: unknown): number {
-  if (!Number.isSafeInteger(value) || Number(value) < OPERATION_JOURNAL_MIN) {
-    throw new Error(`operation journal maxOperations must be a safe integer of at least ${OPERATION_JOURNAL_MIN}`);
+  if (!isOperationJournalLimit(value)) {
+    throw new Error(`operation journal maxOperations must be an integer from ${OPERATION_JOURNAL_MIN} to ${OPERATION_JOURNAL_MAX}`);
   }
-  return Number(value);
+  return value;
 }
 
 function readEntries(file: string): Map<string, number> {

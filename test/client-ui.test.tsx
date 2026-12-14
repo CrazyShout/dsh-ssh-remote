@@ -66,7 +66,7 @@ function status(state = 'disconnected', extra = {}) {
 function config(aliases = ['alpha', 'beta']) {
   return {
     configPath: '/home/test/.ssh/config', configExists: true, legacyHostCount: 0,
-    hosts: aliases.map(alias => ({ alias, host: alias, port: 22, user: 'test', identityFile: '', proxyJump: '', proxyCommand: '', helper: status(), journal: { configuredMaxOperations: 65536 } })),
+    hosts: aliases.map(alias => ({ alias, host: alias, port: 22, user: 'test', identityFile: '', proxyJump: '', proxyCommand: '', helper: status(), journal: { configuredMaxOperations: 4096 } })),
   };
 }
 function remote() {
@@ -77,7 +77,7 @@ function remote() {
     disconnectHost: vi.fn(async () => ok(status('disconnected'))),
     retryHost: vi.fn(async () => ok(status('connected'))),
     diagnostics: vi.fn(async () => ok(status('connected'))),
-    journalSettings: vi.fn(async () => ok({ configuredMaxOperations: 65536, effectiveMaxOperations: 65536, operations: 12 })),
+    journalSettings: vi.fn(async () => ok({ configuredMaxOperations: 4096, effectiveMaxOperations: 4096, operations: 12 })),
     setJournalSettings: vi.fn(async (_alias: string, maxOperations: number) => ok({ configuredMaxOperations: maxOperations, effectiveMaxOperations: maxOperations, operations: 0 })),
     browse: vi.fn(async (_alias: string, path: string) => ok(listing(path || '/home/test'))),
     createDirectory: vi.fn(), materializeWorkspace: vi.fn(),
@@ -227,7 +227,7 @@ describe('rendered SSH settings', () => {
     expect(group('alpha').textContent).toContain('Install ripgrep');
   });
 
-  it('edits a per-host journal limit above the recommendation and shows live usage', async () => {
+  it('shows live usage, rejects above the hard cap, and saves the cap explicitly', async () => {
     const ssh = remote();
     await render(SshRemotePanel, { ssh });
     const details = group('alpha').querySelector('details')!;
@@ -237,25 +237,31 @@ describe('rendered SSH settings', () => {
       await Promise.resolve();
     });
     expect(ssh.journalSettings).toHaveBeenCalledWith('alpha');
-    expect(group('alpha').textContent).toContain('当前占用：12 / 65536');
+    expect(group('alpha').textContent).toContain('当前占用：12 / 4096');
 
     const input = group('alpha').querySelector<HTMLInputElement>('[aria-label="操作日志上限"]')!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '65537');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '32769');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(group('alpha').textContent).toContain('当前输入高于推荐上限');
     await click('保存并重连', group('alpha'));
-    expect(ssh.setJournalSettings).toHaveBeenCalledWith('alpha', 65537);
-    expect(group('alpha').textContent).toContain('实际生效：65537');
-    expect(group('alpha').textContent).toContain('当前占用：0 / 65537');
+    expect(ssh.setJournalSettings).not.toHaveBeenCalled();
+    expect(group('alpha').textContent).toContain('请输入 1024 至 32768 的整数');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '32768');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('保存并重连', group('alpha'));
+    expect(ssh.setJournalSettings).toHaveBeenCalledWith('alpha', 32768);
+    expect(group('alpha').textContent).toContain('实际生效：32768');
+    expect(group('alpha').textContent).toContain('当前占用：0 / 32768');
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '1023');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await click('保存并重连', group('alpha'));
     expect(ssh.setJournalSettings).toHaveBeenCalledTimes(1);
-    expect(group('alpha').textContent).toContain('请输入至少 1024 的安全整数');
+    expect(group('alpha').textContent).toContain('请输入 1024 至 32768 的整数');
   });
 
   it('shows the persisted value when reconnect fails after saving', async () => {
@@ -292,7 +298,7 @@ describe('rendered SSH settings', () => {
     await render(SshRemotePanel, { ssh });
     const input = group('alpha').querySelector<HTMLInputElement>('[aria-label="操作日志上限"]')!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '65536');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '4096');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const details = group('alpha').querySelector('details')!;
@@ -301,7 +307,7 @@ describe('rendered SSH settings', () => {
       details.dispatchEvent(new Event('toggle', { bubbles: true }));
       await Promise.resolve();
     });
-    expect(input.value).toBe('65536');
+    expect(input.value).toBe('4096');
   });
   it('warns when an older helper ignores the configured journal limit', async () => {
     const ssh = remote();

@@ -1,4 +1,4 @@
-import { OPERATION_JOURNAL_MIN, sshInvocations } from 'dsh-ssh-remote/ssh-schema';
+import { isOperationJournalLimit, OPERATION_JOURNAL_MIN, sshInvocations } from 'dsh-ssh-remote/ssh-schema';
 import type { SshRemote } from 'dsh-ssh-remote/ssh';
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol';
 import { editorInvocations } from './editor-schema.js';
@@ -31,7 +31,7 @@ function object(value: unknown, label: string): Record<string, unknown> {
 }
 
 const stringSchema = { parse(value: unknown) { if (typeof value !== 'string') throw new Error('expected string'); return value; } };
-const maxOperationsSchema = { parse(value: unknown) { if (!Number.isSafeInteger(value) || Number(value) < OPERATION_JOURNAL_MIN) throw new Error('invalid maxOperations'); return value; } };
+const maxOperationsSchema = { parse(value: unknown) { if (!isOperationJournalLimit(value)) throw new Error('invalid maxOperations'); return value; } };
 const helperStatusSchema = {
   parse(value: unknown) {
     const row = object(value, 'helper status');
@@ -57,8 +57,8 @@ const helperStatusSchema = {
 const journalSettingsSchema = {
   parse(value: unknown) {
     const row = object(value, 'helper journal settings');
-    if (!Number.isSafeInteger(row.configuredMaxOperations) || Number(row.configuredMaxOperations) < OPERATION_JOURNAL_MIN) {
-      throw new Error('journal configuredMaxOperations must be a safe integer at or above the minimum');
+    if (!isOperationJournalLimit(row.configuredMaxOperations)) {
+      throw new Error('journal configuredMaxOperations is outside the supported range');
     }
     for (const [key, minimum] of [['effectiveMaxOperations', OPERATION_JOURNAL_MIN], ['operations', 0]] as const) {
       if (row[key] !== undefined && (!Number.isSafeInteger(row[key]) || Number(row[key]) < minimum)) {

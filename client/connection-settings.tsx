@@ -4,7 +4,7 @@ import { Button, Input, Pill, PathLabel } from '@deepseek-ai/dsh-client-ui-primi
 import { GettingStarted } from './start-guide.js';
 import { cardStyle, PanelHeader } from './presentation.js';
 import type { SshRemote, SshConfig, HelperHostDiagnostics, HelperJournalSettings } from 'dsh-ssh-remote/ssh';
-import { OPERATION_JOURNAL_MIN, OPERATION_JOURNAL_RECOMMENDED_MAX } from 'dsh-ssh-remote/ssh-schema';
+import { isOperationJournalLimit, OPERATION_JOURNAL_MIN, OPERATION_JOURNAL_MAX } from 'dsh-ssh-remote/ssh-schema';
 import type { ConnectionStatusStore } from './connection-status.js';
 import { usePageVisible } from './workbench.js';
 import { withReadDeadline, withMutationDeadline, messageOf, subtleText, dimmedText, helperStateLabel, helperCapabilitySummary, searchSummary, localizeSourceText } from './connection-ui.js';
@@ -124,8 +124,8 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
         const host = config?.hosts.find(item => item.alias === alias);
         const raw = journalDrafts[alias] ?? String(host?.journal.configuredMaxOperations ?? '');
         const maxOperations = Number(raw);
-        if (!Number.isSafeInteger(maxOperations) || maxOperations < OPERATION_JOURNAL_MIN) {
-            setJournalErrors(current => ({ ...current, [alias]: t('请输入至少 {value1} 的安全整数。', { value1: String(OPERATION_JOURNAL_MIN) }) }));
+        if (!isOperationJournalLimit(maxOperations)) {
+            setJournalErrors(current => ({ ...current, [alias]: t('请输入 {value1} 至 {value2} 的整数。', { value1: String(OPERATION_JOURNAL_MIN), value2: String(OPERATION_JOURNAL_MAX) }) }));
             return;
         }
         const request = (journalEpochs.current.get(alias) ?? 0) + 1;
@@ -245,7 +245,6 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             const journal = journalDetails[host.alias] ?? host.journal;
             const journalDraft = journalDrafts[host.alias] ?? String(host.journal.configuredMaxOperations);
             const journalLoading = journalBusy[host.alias] === true;
-            const journalOverRecommended = Number(journalDraft) > OPERATION_JOURNAL_RECOMMENDED_MAX;
             return (<div key={host.alias} role="group" aria-label={t('SSH 主机 {value1}', { value1: host.alias })} style={cardStyle}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ fontWeight: 600 }}>{host.alias}</div>
@@ -271,12 +270,11 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
                   <strong style={{ fontSize: 12 }}>{t('Helper 操作日志')}</strong>
                   <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
                     <span>{t('操作日志上限')}</span>
-                    <Input aria-label={t('操作日志上限')} type="number" min={OPERATION_JOURNAL_MIN} step={1024}
+                    <Input aria-label={t('操作日志上限')} type="number" min={OPERATION_JOURNAL_MIN} max={OPERATION_JOURNAL_MAX} step={1}
                       value={journalDraft} disabled={journalLoading}
                       onChange={(event) => setJournalDrafts(current => ({ ...current, [host.alias]: event.target.value }))}/>
                   </label>
-                  <div style={subtleText}>{t('推荐上限 {value1}；更高值会增加远端 helper 的内存占用。', { value1: String(OPERATION_JOURNAL_RECOMMENDED_MAX) })}</div>
-                  {journalOverRecommended && <div style={{ ...subtleText, color: 'var(--dsw-alias-state-warn-primary)' }}>{t('当前输入高于推荐上限，请确认远端内存余量。')}</div>}
+                  <div style={subtleText}>{t('上限 {value1}；增大容量会增加远端 helper 的内存占用。', { value1: String(OPERATION_JOURNAL_MAX) })}</div>
                   <div style={dimmedText}>{t('配置值：{value1}', { value1: String(journal.configuredMaxOperations) })}</div>
                   {journal.effectiveMaxOperations !== undefined && <div style={dimmedText}>{t('实际生效：{value1}', { value1: String(journal.effectiveMaxOperations) })}</div>}
                   {journal.operations !== undefined && journal.effectiveMaxOperations !== undefined && <div style={dimmedText}>{t('当前占用：{value1} / {value2}', { value1: String(journal.operations), value2: String(journal.effectiveMaxOperations) })}</div>}

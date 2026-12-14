@@ -82,14 +82,16 @@ describe('SshRemoteService helper lifecycle facade', () => {
       assertHelperAlias: { value: () => {} },
     });
 
-    await expect(service.setJournalSettings('gpu', 65_536)).resolves.toEqual({
-      configuredMaxOperations: 65_536,
-      effectiveMaxOperations: 65_536,
+    await expect(service.setJournalSettings('gpu', 32_768)).resolves.toEqual({
+      configuredMaxOperations: 32_768,
+      effectiveMaxOperations: 32_768,
       operations: 2,
     });
-    expect(helperSettings.setMaxOperations).toHaveBeenCalledWith('gpu', 65_536);
+    expect(helperSettings.setMaxOperations).toHaveBeenCalledWith('gpu', 32_768);
     expect(order).toEqual(['save', 'close', 'connect']);
-    await expect(service.setJournalSettings('gpu', 1023)).rejects.toThrow(/at least/u);
+    await expect(service.setJournalSettings('gpu', 1023)).rejects.toThrow(/integer from/u);
+    await expect(service.setJournalSettings('gpu', 32_769)).rejects.toThrow(/integer from/u);
+    expect(helperSettings.setMaxOperations).toHaveBeenCalledTimes(1);
     expect(helpers.close).toHaveBeenCalledTimes(1);
   });
   it('serializes save-and-reconnect against a later disconnect for the same alias', async () => {

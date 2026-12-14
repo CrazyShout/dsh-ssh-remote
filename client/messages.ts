@@ -679,14 +679,13 @@ export const en = {
   '应用操作日志容量并重连': 'Applying operation journal capacity and reconnecting',
   '保存并重连': 'Save and reconnect',
   '正在应用…': 'Applying...',
-  '推荐上限 {value1}；更高值会增加远端 helper 的内存占用。': 'Recommended limit: {value1}; larger values increase remote helper memory use.',
-  '当前输入高于推荐上限，请确认远端内存余量。': 'This value is above the recommendation. Check available memory on the remote host.',
+  '上限 {value1}；增大容量会增加远端 helper 的内存占用。': 'Maximum: {value1}; larger capacities increase remote helper memory use.',
   '配置值：{value1}': 'Configured: {value1}',
   '实际生效：{value1}': 'Effective: {value1}',
   '当前占用：{value1} / {value2}': 'In use: {value1} / {value2}',
   '远端 helper 未应用该配置，请确认 helper 已升级到 0.13.6 或更新版本。': 'The remote helper did not apply this setting. Confirm that helper 0.13.6 or newer is installed.',
   '应用后会断开并重连该主机，影响所有共享此 helper 的会话、终端和转发。': 'Applying this disconnects and reconnects the host for every session, terminal and forward that shares this helper.',
-  '请输入至少 {value1} 的安全整数。': 'Enter a safe integer of at least {value1}.',
+  '请输入 {value1} 至 {value2} 的整数。': 'Enter an integer between {value1} and {value2}.',
   '[上下文已截断]': '[Context truncated]',
 } as const;
 
@@ -1374,14 +1373,13 @@ export const ru: Record<MessageKey, string> = {
   '应用操作日志容量并重连': 'Применение лимита журнала операций и переподключение',
   '保存并重连': 'Сохранить и переподключиться',
   '正在应用…': 'Применение…',
-  '推荐上限 {value1}；更高值会增加远端 helper 的内存占用。': 'Рекомендуемый предел: {value1}; большие значения увеличивают расход памяти удалённого helper.',
-  '当前输入高于推荐上限，请确认远端内存余量。': 'Введено значение выше рекомендуемого. Проверьте свободную память на удалённом хосте.',
+  '上限 {value1}；增大容量会增加远端 helper 的内存占用。': 'Максимум: {value1}; увеличение ёмкости требует больше памяти на удалённом хосте.',
   '配置值：{value1}': 'Настроено: {value1}',
   '实际生效：{value1}': 'Фактически применено: {value1}',
   '当前占用：{value1} / {value2}': 'Занято: {value1} / {value2}',
   '远端 helper 未应用该配置，请确认 helper 已升级到 0.13.6 或更新版本。': 'Удалённый helper не применил настройку. Убедитесь, что установлен helper 0.13.6 или новее.',
   '应用后会断开并重连该主机，影响所有共享此 helper 的会话、终端和转发。': 'Применение отключит и переподключит хост для всех сеансов, терминалов и пробросов, использующих этот helper.',
-  '请输入至少 {value1} 的安全整数。': 'Введите безопасное целое число не меньше {value1}.',
+  '请输入 {value1} 至 {value2} 的整数。': 'Введите целое число от {value1} до {value2}.',
   '[上下文已截断]': '[Контекст обрезан]',
 };
 

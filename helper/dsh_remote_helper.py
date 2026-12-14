@@ -48,10 +48,9 @@ MAX_WORKSPACES = 64
 MAX_PROCESSES = 32
 MAX_READ_HANDLES = 64
 MAX_WRITE_HANDLES = 16
-DEFAULT_MAX_OPERATIONS = 65536
+DEFAULT_MAX_OPERATIONS = 4096
 MIN_OPERATIONS = 1024
-RECOMMENDED_MAX_OPERATIONS = 65536
-MAX_SAFE_OPERATIONS = 9_007_199_254_740_991
+MAX_OPERATIONS = 32768
 MAX_CLEANUP_IDENTITIES = 4096
 MAX_OUTSTANDING = 128
 MAX_CONCURRENT = 32
@@ -641,14 +640,13 @@ class Server:
             proto = p.get("protocol", {"min": 1, "max": 1})
             if int(proto.get("min", 1)) > 1 or int(proto.get("max", 1)) < 1:
                 raise RpcError("E_PROTOCOL_VERSION", "no compatible protocol version")
-            requested_max = p.get("maxOperations")
-            if requested_max is not None:
-                if type(requested_max) is not int or requested_max < MIN_OPERATIONS or requested_max > MAX_SAFE_OPERATIONS:
-                    raise RpcError("E_INVALID_PARAMS", f"maxOperations must be an integer from {MIN_OPERATIONS} to {MAX_SAFE_OPERATIONS}")
-                self.max_operations = requested_max
+            requested_max = operation_journal_limit(p)
             client_id = p.get("clientId")
             client_id = valid_id(client_id, "clientId")
             if self.client_id is not None and self.client_id != client_id: raise RpcError("E_RESUME_DENIED", "clientId does not match session")
+            # A resume is the same session and keeps its original journal budget.
+            if not self.resume_next and requested_max is not None:
+                self.max_operations = requested_max
             self.client_id = client_id; self.initialized = True; resumed = self.resume_next; self.resume_next = False
             return {"protocol": 1, "session": {"sessionId": self.session_id, "clientId": client_id,
                     "resumeToken": self.resume_token, "resumed": resumed,
@@ -2014,6 +2012,8 @@ class DaemonState:
             self.connections = max(0, self.connections - 1); self.last_activity = time.monotonic()
 
     def acquire(self, params: Dict[str, Any]) -> Server:
+        # Reject invalid configuration before allocating a retained session.
+        operation_journal_limit(params)
         client_id = params.get("clientId")
         client_id = valid_id(client_id, "clientId")
         with self.lock:
@@ -2079,6 +2079,15 @@ def hello(server_id: str, resume: bool) -> Dict[str, Any]:
         "capabilities": probe.capabilities(), "limits": protocol_limits()}}
 
 
+def operation_journal_limit(params: Dict[str, Any]) -> Optional[int]:
+    if "maxOperations" not in params:
+        return None
+    value = params["maxOperations"]
+    if type(value) is not int or not MIN_OPERATIONS <= value <= MAX_OPERATIONS:
+        raise RpcError("E_INVALID_PARAMS", f"maxOperations must be an integer from {MIN_OPERATIONS} to {MAX_OPERATIONS}")
+    return value
+
+
 def protocol_limits(max_operations: int = DEFAULT_MAX_OPERATIONS) -> Dict[str, int]:
     return {"maxFrameBytes": MAX_FRAME, "maxReadBytes": MAX_READ, "maxInlineReadBytes": MAX_INLINE_READ,
             "maxWriteBytes": MAX_WRITE,
@@ -2086,8 +2095,7 @@ def protocol_limits(max_operations: int = DEFAULT_MAX_OPERATIONS) -> Dict[str, i
             "maxProcesses": MAX_PROCESSES, "maxReadHandles": MAX_READ_HANDLES,
             "maxWriteHandles": MAX_WRITE_HANDLES,
             "maxCleanupIdentities": MAX_CLEANUP_IDENTITIES,
-            "maxOperations": max_operations, "recommendedMaxOperations": RECOMMENDED_MAX_OPERATIONS,
-            "minOperations": MIN_OPERATIONS, "maxSafeOperations": MAX_SAFE_OPERATIONS,
+            "maxOperations": max_operations, "minOperations": MIN_OPERATIONS, "maxAllowedOperations": MAX_OPERATIONS,
             "maxOutstanding": MAX_OUTSTANDING, "maxConcurrent": MAX_CONCURRENT,
             "maxSessions": MAX_SESSIONS, "maxConnections": MAX_CONNECTIONS,
             "maxProcessOutputBytes": OUTPUT_LIMIT, "maxListEntries": 1000, "maxListScan": MAX_LIST_SCAN}

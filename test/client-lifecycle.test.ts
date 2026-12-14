@@ -45,7 +45,7 @@ describe('client lifecycle', () => {
         if (entry.method.startsWith('migration') && ['id', 'token'].includes(parameter.name)) { expect(parameter.codec.create().parse('00000000-0000-4000-8000-000000000000')).toContain('00000000'); continue; }
         if (['includeIgnored', 'force'].includes(parameter.name)) { expect(parameter.codec.create().parse(false)).toBe(false); continue; }
         if (parameter.name === 'cursor') { expect(parameter.codec.create().parse(0)).toBe(0); continue; }
-        if (parameter.name === 'maxOperations') { expect(parameter.codec.create().parse(65536)).toBe(65536); expect(() => parameter.codec.create().parse(1023)).toThrow(); continue; }
+        if (parameter.name === 'maxOperations') { expect(parameter.codec.create().parse(32768)).toBe(32768); expect(() => parameter.codec.create().parse(1023)).toThrow(); expect(() => parameter.codec.create().parse(32769)).toThrow(); continue; }
         if (['request', 'input'].includes(parameter.name)) { expect(() => parameter.codec.create().parse('gpu')).toThrow(); continue; }
         if (parameter.name === 'id') { expect(parameter.codec.create().parse('test-forward-identity')).toBe('test-forward-identity'); continue; }
         expect(parameter.codec.create().parse('gpu')).toBe('gpu');
@@ -58,7 +58,7 @@ describe('client lifecycle', () => {
         if (entry.method.startsWith('migration') && ['id', 'token'].includes(parameter.name)) { expect(parameter.codec.create().parse('00000000-0000-4000-8000-000000000000')).toContain('00000000'); continue; }
         if (['includeIgnored', 'force'].includes(parameter.name)) { expect(parameter.codec.create().parse(false)).toBe(false); continue; }
         if (parameter.name === 'cursor') { expect(parameter.codec.create().parse(0)).toBe(0); continue; }
-        if (parameter.name === 'maxOperations') { expect(parameter.codec.create().parse(65536)).toBe(65536); expect(() => parameter.codec.create().parse(1023)).toThrow(); continue; }
+        if (parameter.name === 'maxOperations') { expect(parameter.codec.create().parse(32768)).toBe(32768); expect(() => parameter.codec.create().parse(1023)).toThrow(); expect(() => parameter.codec.create().parse(32769)).toThrow(); continue; }
         if (['request', 'input'].includes(parameter.name)) { expect(() => parameter.codec.create().parse('gpu')).toThrow(); continue; }
         if (parameter.name === 'id') { expect(parameter.codec.create().parse('test-forward-identity')).toBe('test-forward-identity'); continue; }
         expect(parameter.codec.create().parse('gpu')).toBe('gpu');

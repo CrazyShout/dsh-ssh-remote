@@ -1,4 +1,4 @@
-import { OPERATION_JOURNAL_MIN, sshInvocations } from '../shared/ssh-schema.js';
+import { OPERATION_JOURNAL_MIN, OPERATION_JOURNAL_MAX, sshInvocations } from '../shared/ssh-schema.js';
 import { z } from 'zod';
 import { editorInvocations } from './editor-schema.js';
 import { fileSearchInvocations } from './file-search-schema.js';
@@ -22,7 +22,7 @@ const helperStatus = z.object({
   }) }).optional(),
 });
 const journalSettings = z.object({
-  configuredMaxOperations: z.number().int().min(OPERATION_JOURNAL_MIN),
+  configuredMaxOperations: z.number().int().min(OPERATION_JOURNAL_MIN).max(OPERATION_JOURNAL_MAX),
   effectiveMaxOperations: z.number().int().min(OPERATION_JOURNAL_MIN).optional(),
   operations: z.number().int().min(0).optional(),
 });
@@ -70,7 +70,7 @@ const diagnostics = helperStatus.extend({
   assetPath: string,
 });
 
-const maxOperations = z.number().int().min(OPERATION_JOURNAL_MIN).max(Number.MAX_SAFE_INTEGER);
+const maxOperations = z.number().int().min(OPERATION_JOURNAL_MIN).max(OPERATION_JOURNAL_MAX);
 const selections = z.array(z.object({ name: string.max(256), alias: string.max(128) })).max(200);
 const legacyHost = z.object({ name: string, alias: string, host: string, port: z.number(), user: string, identityFile: string, proxyJump: string, error: string.optional() });
 const configPair = z.object({ config: string, fragment: string });
