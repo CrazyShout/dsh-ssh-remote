@@ -927,6 +927,20 @@ describe('RemoteHelperManager', () => {
     await manager.dispose();
   });
 
+  it('discards journal counts from the previous connection after a reconnect', async () => {
+    const entry = {
+      state: 'connected', wanted: true, generation: 1, alias: 'gpu',
+      client: { call: async () => ({ operations: 333, maxOperations: 8192 }) },
+    };
+    const manager = Object.create(RemoteHelperManager.prototype) as RemoteHelperManager;
+    Object.defineProperty(manager, 'entries', { value: new Map([['gpu', entry]]) });
+    const read = manager.journalStatus('gpu');
+    entry.generation++;
+    entry.client = { call: async () => ({ operations: 0, maxOperations: 4096 }) };
+    await expect(read).resolves.toEqual({});
+    await expect(manager.journalStatus('gpu')).resolves.toEqual({ operations: 0, effectiveMaxOperations: 4096 });
+  });
+
   it('passes the per-host journal limit into initialize and reads live usage', async () => {
     let initialize: Record<string, unknown> | undefined;
     const spawnProcess = vi.fn((_command: string, args: readonly string[]) => {

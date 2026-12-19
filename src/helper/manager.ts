@@ -457,11 +457,13 @@ export class RemoteHelperManager {
     const entry = this.entries.get(alias);
     if (!entry?.client || !['connected', 'degraded'].includes(entry.state)) return {};
     const effective = safeCount(entry.limits?.maxOperations);
-    const status = await entry.client.call<{ maxOperations?: unknown; operations?: unknown }>(
+    const { client, generation } = entry;
+    const status = await client.call<{ maxOperations?: unknown; operations?: unknown }>(
       'health/status',
       {},
       { timeoutMs: 5_000 },
     );
+    if (!this.isCurrent(entry, generation, client)) return {};
     const effectiveMaxOperations = safeCount(status.maxOperations) ?? effective;
     const operations = safeCount(status.operations);
     return {

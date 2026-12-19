@@ -227,6 +227,26 @@ describe('rendered SSH settings', () => {
     expect(group('alpha').textContent).toContain('Install ripgrep');
   });
 
+  it('reads journal usage only for expanded hosts and does not reconnect unchanged limits', async () => {
+    const ssh = remote();
+    await render(SshRemotePanel, { ssh });
+    await click('连接', group('alpha'));
+    expect(ssh.journalSettings).not.toHaveBeenCalled();
+    const details = group('alpha').querySelector('details')!;
+    await act(async () => {
+      details.open = true;
+      details.dispatchEvent(new Event('toggle', { bubbles: true }));
+    });
+    expect(button('保存并重连', group('alpha')).disabled).toBe(true);
+    await click('保存并重连', group('alpha'));
+    expect(ssh.setJournalSettings).not.toHaveBeenCalled();
+    await click('连接', group('beta'));
+    expect(ssh.journalSettings).not.toHaveBeenCalledWith('beta');
+    const reads = ssh.journalSettings.mock.calls.length;
+    await click('停止 / 断开', group('alpha'));
+    expect(ssh.journalSettings).toHaveBeenCalledTimes(reads + 1);
+  });
+
   it('shows live usage, rejects above the hard cap, and saves the cap explicitly', async () => {
     const ssh = remote();
     await render(SshRemotePanel, { ssh });
@@ -298,7 +318,7 @@ describe('rendered SSH settings', () => {
     await render(SshRemotePanel, { ssh });
     const input = group('alpha').querySelector<HTMLInputElement>('[aria-label="操作日志上限"]')!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '4096');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '16384');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const details = group('alpha').querySelector('details')!;
@@ -307,7 +327,7 @@ describe('rendered SSH settings', () => {
       details.dispatchEvent(new Event('toggle', { bubbles: true }));
       await Promise.resolve();
     });
-    expect(input.value).toBe('4096');
+    expect(input.value).toBe('16384');
   });
   it('warns when an older helper ignores the configured journal limit', async () => {
     const ssh = remote();
@@ -326,6 +346,7 @@ describe('rendered SSH settings', () => {
     });
     expect(group('alpha').textContent).toContain('远端 helper 未应用该配置');
     expect(group('alpha').textContent).toContain('实际生效：4096');
+    expect(button('保存并重连', group('alpha')).disabled).toBe(false);
   });
 });
 

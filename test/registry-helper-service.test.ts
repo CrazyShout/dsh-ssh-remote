@@ -20,6 +20,50 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 describe('SshRemoteService helper lifecycle facade', () => {
+  it.each(['connectHost', 'retryHost'] as const)('stops %s without waiting for its handshake', async method => {
+    const started = deferred(), release = deferred();
+    const connect = vi.fn(async (_alias: string, signal?: AbortSignal) => {
+      started.resolve();
+      await Promise.race([release.promise, new Promise<void>((_, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })]);
+    });
+    const helpers = { client: connect, retry: connect, close: vi.fn(async () => {}), status: () => status('disconnected') };
+    const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
+    Object.defineProperties(service, {
+      helpers: { value: helpers }, hostOperations: { value: new Map() }, assertHelperAlias: { value: () => {} },
+    });
+    const connecting = service[method]('gpu').catch(e => e);
+    await started.promise;
+    const stopped = service.disconnectHost('gpu');
+    try {
+      await vi.waitFor(() => expect(helpers.close).toHaveBeenCalledWith('gpu'), { timeout: 500 });
+      expect((await connecting).name).toBe('AbortError');
+      expect((await stopped).status).toBe('disconnected');
+    } finally { release.resolve(); await Promise.allSettled([connecting, stopped]); }
+  });
+
+  it.each(['details', 'save'] as const)('does not queue disconnect behind a journal status read after %s', async source => {
+    const started = deferred(), release = deferred();
+    const helpers = {
+      journalStatus: vi.fn(async () => { started.resolve(); await release.promise; return {}; }),
+      close: vi.fn(async () => {}), client: vi.fn(async () => ({})), status: () => status('disconnected'),
+    };
+    const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
+    Object.defineProperties(service, {
+      helpers: { value: helpers }, hostOperations: { value: new Map() }, assertHelperAlias: { value: () => {} },
+      helperSettings: { value: { maxOperations: () => 4096, setMaxOperations: async () => 4096 } },
+    });
+    const reading = source === 'save' ? service.setJournalSettings('gpu', 4096) : service.journalSettings('gpu');
+    await started.promise;
+    helpers.close.mockClear();
+    const stopping = service.disconnectHost('gpu');
+    try {
+      await vi.waitFor(() => expect(helpers.close).toHaveBeenCalledWith('gpu'), { timeout: 500 });
+      expect((await stopping).status).toBe('disconnected');
+    } finally { release.resolve(); await Promise.allSettled([reading, stopping]); }
+  });
+
   it('exposes connect, disconnect, retry and redacted diagnostics views', async () => {
     let current = status('disconnected');
     const helpers = {
@@ -53,9 +97,9 @@ describe('SshRemoteService helper lifecycle facade', () => {
     await expect(service.diagnostics('gpu')).resolves.toMatchObject({
       alias: 'gpu', helperSha256: 'a'.repeat(64), stderr: 'permission denied', lastHealthAt: 11,
     });
-    expect(helpers.client).toHaveBeenCalledWith('gpu');
+    expect(helpers.client).toHaveBeenCalledWith('gpu', expect.any(AbortSignal));
     expect(helpers.close).toHaveBeenCalledWith('gpu');
-    expect(helpers.retry).toHaveBeenCalledWith('gpu');
+    expect(helpers.retry).toHaveBeenCalledWith('gpu', expect.any(AbortSignal));
   });
 
   it('persists a journal limit, reconnects that host and returns live usage', async () => {

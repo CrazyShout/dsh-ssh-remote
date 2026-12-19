@@ -27,7 +27,8 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
     const epoch = useRef(0);
     const mounted = useRef(false);
     const actionEpochs = useRef(new Map<string, number>());
-    const journalEpochs = useRef(new Map<string, number>());
+    const journalEpochs = useRef(new Map<string, symbol>());
+    const expandedHosts = useRef(new Set<string>());
     // Any host action invalidates status/config snapshots already in flight.
     const statusRevision = useRef(0);
     const visible = usePageVisible();
@@ -97,10 +98,11 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             statusRevision.current += 1;
             actionEpochs.current.clear();
             journalEpochs.current.clear();
+            expandedHosts.current.clear();
         };
     }, [ssh]);
     async function loadJournal(alias: string, clearError = true): Promise<void> {
-        const request = (journalEpochs.current.get(alias) ?? 0) + 1;
+        const request = Symbol();
         journalEpochs.current.set(alias, request);
         const isCurrent = () => mounted.current && journalEpochs.current.get(alias) === request;
         if (clearError) setJournalErrors(current => ({ ...current, [alias]: undefined }));
@@ -122,13 +124,13 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
 
     async function saveJournal(alias: string): Promise<void> {
         const host = config?.hosts.find(item => item.alias === alias);
-        const raw = journalDrafts[alias] ?? String(host?.journal.configuredMaxOperations ?? '');
+        const raw = journalDrafts[alias] ?? String((journalDetails[alias] ?? host?.journal)?.configuredMaxOperations ?? '');
         const maxOperations = Number(raw);
         if (!isOperationJournalLimit(maxOperations)) {
             setJournalErrors(current => ({ ...current, [alias]: t('请输入 {value1} 至 {value2} 的整数。', { value1: String(OPERATION_JOURNAL_MIN), value2: String(OPERATION_JOURNAL_MAX) }) }));
             return;
         }
-        const request = (journalEpochs.current.get(alias) ?? 0) + 1;
+        const request = Symbol();
         journalEpochs.current.set(alias, request);
         const isCurrent = () => mounted.current && journalEpochs.current.get(alias) === request;
         let refreshAfterFailure = false;
@@ -144,6 +146,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             }
             else {
                 setJournalDetails(current => ({ ...current, [alias]: result.value }));
+                setJournalDrafts(current => ({ ...current, [alias]: undefined }));
                 setConfig(current => current === null ? current : {
                     ...current,
                     hosts: current.hosts.map(item => item.alias === alias ? {
@@ -216,7 +219,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
                 statusRevision.current += 1;
                 setActions(current => ({ ...current, [alias]: undefined }));
                 connectionStatus.refresh();
-                void loadJournal(alias);
+                if (expandedHosts.current.has(alias)) void loadJournal(alias);
             }
         }
     }
@@ -243,7 +246,9 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             const canStop = action === 'connect' || action === 'retry'
                 || ['connected', 'degraded', 'installing', 'connecting', 'reconnecting'].includes(host.helper.status);
             const journal = journalDetails[host.alias] ?? host.journal;
-            const journalDraft = journalDrafts[host.alias] ?? String(host.journal.configuredMaxOperations);
+            const journalDraft = journalDrafts[host.alias] ?? String(journal.configuredMaxOperations);
+            const journalMismatch = journal.effectiveMaxOperations !== undefined && journal.effectiveMaxOperations !== journal.configuredMaxOperations;
+            const unchanged = Number(journalDraft) === journal.configuredMaxOperations && !journalMismatch;
             const journalLoading = journalBusy[host.alias] === true;
             return (<div key={host.alias} role="group" aria-label={t('SSH 主机 {value1}', { value1: host.alias })} style={cardStyle}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -258,7 +263,14 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
               {host.helper.environment?.search.available === false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
               {(hostErrors[host.alias] || host.helper.error) && <div role="alert" style={{ marginTop: 6, color: 'var(--dsw-alias-label-error)', fontSize: 12 }}>{localizeSourceText(hostErrors[host.alias] || host.helper.error)}</div>}
               {host.helper.hint && <div style={{ marginTop: 6, ...subtleText }}>{localizeSourceText(host.helper.hint)}</div>}
-              <details onToggle={(event) => { if (event.currentTarget.open && !journalLoading) void loadJournal(host.alias); }}><summary style={subtleText}>{t('连接详情')}</summary>
+              <details onToggle={(event) => {
+                  if (!event.currentTarget.open) {
+                      expandedHosts.current.delete(host.alias);
+                  } else if (!expandedHosts.current.has(host.alias)) {
+                      expandedHosts.current.add(host.alias);
+                      if (!journalLoading) void loadJournal(host.alias);
+                  }
+              }}><summary style={subtleText}>{t('连接详情')}</summary>
                 <div style={dimmedText}>Helper {host.helper.version || t('尚未握手')} · {helperCapabilitySummary(host.helper.capabilities)}</div>
                 {host.helper.environment?.search.available !== false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
               {(host.proxyJump || host.proxyCommand || host.identityFile) && (<div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -278,9 +290,9 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
                   <div style={dimmedText}>{t('配置值：{value1}', { value1: String(journal.configuredMaxOperations) })}</div>
                   {journal.effectiveMaxOperations !== undefined && <div style={dimmedText}>{t('实际生效：{value1}', { value1: String(journal.effectiveMaxOperations) })}</div>}
                   {journal.operations !== undefined && journal.effectiveMaxOperations !== undefined && <div style={dimmedText}>{t('当前占用：{value1} / {value2}', { value1: String(journal.operations), value2: String(journal.effectiveMaxOperations) })}</div>}
-                  {journal.effectiveMaxOperations !== undefined && journal.effectiveMaxOperations !== journal.configuredMaxOperations &&
+                  {journalMismatch &&
                     <div role="alert" style={{ ...subtleText, color: 'var(--dsw-alias-state-warn-primary)' }}>{t('远端 helper 未应用该配置，请确认 helper 已升级到 0.13.6 或更新版本。')}</div>}
-                  <div><Button size="sm" variant="outline" disabled={journalLoading || busy} onClick={() => void saveJournal(host.alias)}>
+                  <div><Button size="sm" variant="outline" disabled={journalLoading || busy || unchanged} onClick={() => void saveJournal(host.alias)}>
                     {journalLoading ? t('正在应用…') : t('保存并重连')}
                   </Button></div>
                   {journalErrors[host.alias] && <div role="alert" style={{ ...subtleText, color: 'var(--dsw-alias-label-error)' }}>{localizeSourceText(journalErrors[host.alias])}</div>}
