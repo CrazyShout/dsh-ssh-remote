@@ -27,7 +27,7 @@ import threading
 import tempfile
 import time
 import importlib.util
-from collections import deque
+from collections import OrderedDict, deque
 from contextlib import contextmanager
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -458,9 +458,10 @@ class Server:
         self.workspaces: Dict[str, Workspace] = {}
         self.opening_workspaces: Dict[str, object] = {}
         self.closed = False
-        self.operations: Dict[str, Tuple[str, Dict[str, Any], float]] = {}
+        self.operations: Dict[str, Tuple[str, Dict[str, Any], float]] = OrderedDict()
         self.write_coordinator = write_coordinator or PathLockCoordinator()
         self.operation_locks: Dict[str, threading.Lock] = {}
+        self.operation_users: Dict[str, int] = {}
         self.resources_lock = threading.RLock()
         self.cleanup_lock = threading.RLock()
         self.closed_resources: Dict[Tuple[str, str], Tuple[Dict[str, Any], float]] = {}
@@ -538,31 +539,49 @@ class Server:
             return data, before, version_for(fd, data, before)
         finally: os.close(fd)
 
+    def prune_operations(self) -> None:
+        # Called under resources_lock. Completion timestamps and insertion
+        # order are recorded together; a replay never moves a receipt.
+        cutoff = time.monotonic() - max(self.retention_ms / 1000, 600)
+        expired = []
+        for key, value in self.operations.items():
+            if value[2] > cutoff:
+                break
+            if key not in self.operation_users:
+                expired.append(key)
+        for key in expired:
+            del self.operations[key]
+            del self.operation_locks[key]
+
     def guarded(self, opid: Any, params: Dict[str, Any], fn: Any) -> Dict[str, Any]:
         opid = valid_id(opid, "operationId")
         digest = hashlib.sha256(json.dumps(params, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         with self.resources_lock:
-            now = time.monotonic(); ttl = max(self.retention_ms / 1000, 600)
-            expired = [key for key, value in self.operations.items()
-                       if now-value[2] >= ttl and not self.operation_locks[key].locked()]
-            for key in expired:
-                del self.operations[key]; self.operation_locks.pop(key, None)
+            self.prune_operations()
             if opid not in self.operation_locks and len(self.operation_locks) >= self.max_operations:
                 raise RpcError("E_RESOURCE_LIMIT", "operation journal is full")
-            lock = self.operation_locks.setdefault(opid, threading.Lock())
-        with lock:
-            with self.resources_lock: old = self.operations.get(opid)
-            if old:
-                if old[0] != digest: raise RpcError("E_OPERATION_CONFLICT", "operationId was reused with different params")
-                return old[1]
-            try: result = fn()
-            except Exception:
-                with self.resources_lock:
-                    if opid not in self.operations and self.operation_locks.get(opid) is lock:
-                        self.operation_locks.pop(opid, None)
-                raise
-            with self.resources_lock: self.operations[opid] = (digest, result, time.monotonic())
-            return result
+            lock = self.operation_locks.get(opid)
+            if lock is None:
+                lock = self.operation_locks[opid] = threading.Lock()
+            # Count queued users too. A failed call must not retire the lock
+            # between a waiting retry taking its reference and acquiring it.
+            self.operation_users[opid] = self.operation_users.get(opid, 0) + 1
+        try:
+            with lock:
+                with self.resources_lock: old = self.operations.get(opid)
+                if old:
+                    if old[0] != digest: raise RpcError("E_OPERATION_CONFLICT", "operationId was reused with different params")
+                    return old[1]
+                result = fn()
+                with self.resources_lock: self.operations[opid] = (digest, result, time.monotonic())
+                return result
+        finally:
+            with self.resources_lock:
+                self.operation_users[opid] -= 1
+                if not self.operation_users[opid]:
+                    del self.operation_users[opid]
+                    if opid not in self.operations:
+                        del self.operation_locks[opid]
 
     def prune_cleanup(self) -> None:
         # Called with resources_lock. Live resources reserve their retirement
@@ -679,6 +698,7 @@ class Server:
         if method == "environment/resolveExecutable": return resolve_executable(p)
         if method == "health/status":
             with self.resources_lock:
+                self.prune_operations()
                 operations, max_operations = len(self.operation_locks), self.max_operations
             return {"ok": True, "home": os.path.realpath(os.path.expanduser("~")),
                 "uptimeMs": int((time.monotonic()-self.started)*1000), "workspaces": len(self.workspaces),

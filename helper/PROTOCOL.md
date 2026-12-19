@@ -212,6 +212,9 @@ result for the same ID and parameters; different parameters return
 `E_OPERATION_CONFLICT`. The ordinary journal retains at most the configured
 `maxOperations` entries (default 4096, hard maximum 32768) for at least 600 seconds or the negotiated session retention,
 whichever is longer. Entries are not evicted early to admit new mutations.
+Usage includes in-flight IDs. Admission and status reads expire completed
+receipts in completion order. A queued retry pins the same ID until the last
+caller leaves, even if an earlier attempt failed. Replay does not extend expiry.
 Sequenced process input and lifecycle cleanup use the bounded alternatives
 described below.
 
