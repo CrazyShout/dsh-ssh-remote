@@ -87,7 +87,9 @@ Run `ssh devbox`, verify the host fingerprint on first login, then `exit`. The p
 ssh -o BatchMode=yes devbox true
 ~~~
 
-Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper; host diagnostics are in **Settings → Built-in plugins → SSH Remote**. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
+Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper; host diagnostics are in **Settings → Plugins → SSH connections**. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
+
+Development builds only (not the published 0.14.0): if the [operation journal is full](docs/TROUBLESHOOTING.md), adjust its limit under **Connection details**. Usually the default is sufficient. Saving reconnects that host.
 
 ## Requirements and limits
 

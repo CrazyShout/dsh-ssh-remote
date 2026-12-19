@@ -165,7 +165,8 @@ The server sends `server/hello` first. The client then sends `initialize`:
     "clientId":"client-019...",
     "protocol":{"min":1,"max":1},
     "resumeToken":"optional token from an earlier connection",
-    "retentionMs":600000
+    "retentionMs":600000,
+    "maxOperations":8192
   }
 }
 ```
@@ -173,6 +174,8 @@ The server sends `server/hello` first. The client then sends `initialize`:
 The result contains `sessionId`, `resumeToken`, `resumed`, `serverEpoch`, exact
 capabilities, and resource limits. An unknown or stale token fails with
 `E_RESUME_DENIED`; it never silently creates a new resumed session.
+
+`maxOperations` is optional. A new session defaults to 4096 and accepts integers from 1024 through 32768. Resuming an existing session keeps its original limit and recorded operations; applying a changed setting requires a new session. `limits.maxOperations` and `health/status.maxOperations` report the active cap, and `health/status.operations` reports live usage.
 
 `server/hello.params.platform.home` is the remote user's canonical home path;
 `platform.shell` is the validated absolute login-shell path used by the PTY backend.
@@ -206,10 +209,14 @@ Client-supplied `clientId`, `workspaceId`, `processId`, and `operationId` use:
 
 Mutating methods require `operationId`. Ordinary mutations replay the stored
 result for the same ID and parameters; different parameters return
-`E_OPERATION_CONFLICT`. The ordinary journal retains at most 4,096 operations
-for at least 600 seconds or the negotiated session retention, whichever is
-longer. Entries are not evicted early to admit new mutations. Sequenced process
-input and lifecycle cleanup use the bounded alternatives described below.
+`E_OPERATION_CONFLICT`. The ordinary journal retains at most the configured
+`maxOperations` entries (default 4096, hard maximum 32768) for at least 600 seconds or the negotiated session retention,
+whichever is longer. Entries are not evicted early to admit new mutations.
+Usage includes in-flight IDs. Admission and status reads expire completed
+receipts in completion order. A queued retry pins the same ID until the last
+caller leaves, even if an earlier attempt failed. Replay does not extend expiry.
+Sequenced process input and lifecycle cleanup use the bounded alternatives
+described below.
 
 Cleanup (`workspace/close`, `fs/close`, `fs/writeAbort`, `process/terminate`,
 `process/release`) is idempotent by **resource lifecycle**, independent of the

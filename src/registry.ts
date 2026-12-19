@@ -8,7 +8,8 @@ import { posix } from 'node:path';
 import { AnchorRegistry, type SshWorkspaceAnchor } from './anchors.js';
 export type { SshWorkspaceAnchor } from './anchors.js';
 import { SshMigration } from './migration.js';
-import type { HelperHostStatus, HelperHostDiagnostics, SshConfig, RemoteDirectoryEntry, RemoteDirectoryListing, RemoteWorkspaceInfo } from '../shared/ssh.js';
+import type { HelperHostStatus, HelperHostDiagnostics, HelperJournalSettings, SshConfig, RemoteDirectoryEntry, RemoteDirectoryListing, RemoteWorkspaceInfo } from '../shared/ssh.js';
+import { HelperSettingsStore, normalizeOperationJournalMax } from './helper/settings.js';
 import type { LegacyHost as SshHostEntry } from '../shared/migration.js';
 export type { LegacyHost as SshHostEntry } from '../shared/migration.js';
 export type { DiscoveredHost as DiscoveredSshHost, HelperHostStatus, HelperHostDiagnostics, SshConfig, RemoteDirectoryEntry, RemoteDirectoryListing, RemoteWorkspaceInfo } from '../shared/ssh.js';
@@ -91,12 +92,15 @@ export class SshRemoteService extends TypertRemoteService {
   private readonly legacyConfig: LegacySshConfig;
   private readonly anchors: AnchorRegistry;
   private readonly migration: SshMigration;
+  private readonly helperSettings: HelperSettingsStore;
+  private readonly hostOperations = new Map<string, { tail: Promise<unknown>; connects: AbortController }>();
   private readonly ownsHelpers: boolean;
 
-  constructor(ctx: Context, helpers: RemoteHelperManager | undefined, config: LegacySshConfig) {
+  constructor(ctx: Context, helpers: RemoteHelperManager | undefined, config: LegacySshConfig, helperSettings = new HelperSettingsStore(dshHomePath('ssh-helper-settings.json'))) {
     super(ctx, 'sshRemote');
     this.legacyConfig = config;
-    this.helpers = helpers ?? new RemoteHelperManager();
+    this.helpers = helpers ?? new RemoteHelperManager({ maxOperationsForAlias: alias => helperSettings.maxOperations(alias) });
+    this.helperSettings = helperSettings;
     this.ownsHelpers = helpers === undefined;
     this.anchors = new AnchorRegistry(anchorPersistPath(), anchorRootPath());
     this.migration = new SshMigration(userSshConfigPath(), dshHomePath('ssh-migrations'), config.hosts,
@@ -133,6 +137,7 @@ export class SshRemoteService extends TypertRemoteService {
           proxyJump: host.proxyJump ?? '',
           proxyCommand: host.proxyCommand ?? '',
           helper: helperStatusView(status),
+          journal: { configuredMaxOperations: this.helperSettings.maxOperations(host.host) },
         };
       }),
       legacyHostCount: this.legacyConfig.hosts.length,
@@ -298,22 +303,53 @@ export class SshRemoteService extends TypertRemoteService {
   @Remote('connectHost')
   async connectHost(alias: string): Promise<HelperHostStatus> {
     this.assertHelperAlias(alias);
-    await this.helpers.client(alias);
-    return helperStatusView(this.helpers.status(alias));
+    return this.serializeHostOperation(alias, async signal => {
+      signal.throwIfAborted();
+      await this.helpers.client(alias, signal);
+      return helperStatusView(this.helpers.status(alias));
+    });
   }
 
   @Remote('disconnectHost')
   async disconnectHost(alias: string): Promise<HelperHostStatus> {
     this.assertHelperAlias(alias);
-    await this.helpers.close(alias);
-    return helperStatusView(this.helpers.status(alias));
+    // Release queued and active connection waits before queuing close. Keep
+    // persistent settings changes serialized, and leave other aliases alone.
+    this.hostOperations.get(alias)?.connects.abort();
+    return this.serializeHostOperation(alias, async () => {
+      await this.helpers.close(alias);
+      return helperStatusView(this.helpers.status(alias));
+    });
   }
 
   @Remote('retryHost')
   async retryHost(alias: string): Promise<HelperHostStatus> {
     this.assertHelperAlias(alias);
-    await this.helpers.retry(alias);
-    return helperStatusView(this.helpers.status(alias));
+    return this.serializeHostOperation(alias, async signal => {
+      signal.throwIfAborted();
+      await this.helpers.retry(alias, signal);
+      return helperStatusView(this.helpers.status(alias));
+    });
+  }
+
+  @Remote('journalSettings')
+  async journalSettings(alias: string): Promise<HelperJournalSettings> {
+    this.assertHelperAlias(alias);
+    // A slow health check must not prevent the user from stopping a connection.
+    return this.readJournalSettings(alias);
+  }
+
+  /** Persist one host limit and recreate its helper session so the journal starts with that capacity. */
+  @Remote('setJournalSettings')
+  async setJournalSettings(alias: string, maxOperations: number): Promise<HelperJournalSettings> {
+    this.assertHelperAlias(alias);
+    await this.serializeHostOperation(alias, async signal => {
+      await this.helperSettings.setMaxOperations(alias, normalizeOperationJournalMax(maxOperations));
+      await this.helpers.close(alias);
+      signal.throwIfAborted();
+      await this.helpers.client(alias, signal);
+    });
+    return this.readJournalSettings(alias);
   }
 
   @Remote('diagnostics')
@@ -340,11 +376,33 @@ export class SshRemoteService extends TypertRemoteService {
   }
 
   async dispose(): Promise<void> {
+    const operations = [...this.hostOperations.values()];
+    for (const op of operations) op.connects.abort();
+    await Promise.allSettled(operations.map(op => op.tail));
     if (this.ownsHelpers) await this.helpers.dispose();
     await this.anchors.dispose();
+    await this.helperSettings.dispose();
   }
 
   // ── internals ──────────────────────────────────────────────────────────
+
+  private readJournalSettings(alias: string): Promise<HelperJournalSettings> {
+    return this.helpers.journalStatus(alias).then(runtime => ({
+      configuredMaxOperations: this.helperSettings.maxOperations(alias),
+      ...runtime,
+    }));
+  }
+
+  /** Keep connect, retry, disconnect and journal changes ordered for one SSH alias. */
+  private serializeHostOperation<T>(alias: string, operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const previous = this.hostOperations.get(alias);
+    const connects = previous && !previous.connects.signal.aborted ? previous.connects : new AbortController();
+    const pending = (previous?.tail ?? Promise.resolve()).catch(() => {}).then(() => operation(connects.signal));
+    this.hostOperations.set(alias, { tail: pending, connects });
+    return pending.finally(() => {
+      if (this.hostOperations.get(alias)?.tail === pending) this.hostOperations.delete(alias);
+    });
+  }
 
   private assertHelperAlias(alias: string): void {
     if (!hasConcreteSshAlias(alias)) {

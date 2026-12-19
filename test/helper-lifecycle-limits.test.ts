@@ -22,9 +22,87 @@ function run(program: string): any {
 }
 
 describe('helper bounded input and lifecycle admission', () => {
+  it('stops journal expiry at the first fresh receipt and reports idle expiry without another write', () => {
+    expect(run(String.raw`
+class Counted(dict):
+ visited=0
+ def items(self):
+  for pair in super().items():
+   self.visited+=1
+   yield pair
+clock=[1000.0];m.time.monotonic=lambda:clock[0]
+server=m.Server();server.dispatch('initialize',{'clientId':'expiry','maxOperations':32768})
+server.operations=Counted({str(i):('digest',{},clock[0]) for i in range(32000)})
+server.operation_locks={key:threading.Lock() for key in server.operations}
+server.guarded('next',{},lambda:{'ok':True})
+assert server.operations.visited==1,server.operations.visited
+clock[0]+=599
+assert server.dispatch('health/status',{})['operations']==32001
+clock[0]+=2
+assert server.dispatch('health/status',{})['operations']==0
+assert not server.operation_locks
+print(json.dumps({'expired':True}))
+`)).toEqual({ expired: true });
+  });
+
+  it('skips a pinned expired receipt without retaining other expired receipts behind it', () => {
+    expect(run(String.raw`
+clock=[1000.0];m.time.monotonic=lambda:clock[0]
+server=m.Server();server.dispatch('initialize',{'clientId':'pinned'})
+for key in ('pinned','unused'):server.guarded(key,{},lambda:{})
+server.operation_users['pinned']=1
+clock[0]+=500
+server.guarded('fresh',{},lambda:{})
+clock[0]+=101
+assert server.dispatch('health/status',{})['operations']==2
+assert list(server.operations)==['pinned','fresh']
+del server.operation_users['pinned']
+assert server.dispatch('health/status',{})['operations']==1
+assert list(server.operations)==['fresh']
+print(json.dumps({'remaining':list(server.operation_locks)}))
+`)).toEqual({ remaining: ['fresh'] });
+  });
+
+  it('does not split same-ID waiters onto another lock after a failed attempt', () => {
+    expect(run(String.raw`
+server=m.Server();server.dispatch('initialize',{'clientId':'same-id'})
+entered=threading.Event();release=threading.Event();waiting=threading.Event();retrying=threading.Event()
+finish=threading.Event();calls=[];results=[]
+class ObservedLock:
+ def __init__(self):self.lock=threading.Lock()
+ def __enter__(self):
+  if self.lock.locked():waiting.set()
+  self.lock.acquire()
+ def __exit__(self,*args):self.lock.release()
+ def locked(self):return self.lock.locked()
+lock=ObservedLock();server.operation_locks['shared']=lock
+def fail():
+ entered.set();assert release.wait(2)
+ raise m.RpcError('E_BUSY','temporary')
+def apply():
+ calls.append(1);retrying.set();assert finish.wait(2);return {'ok':True}
+def attempt(fn):
+ try:results.append(server.guarded('shared',{},fn))
+ except m.RpcError as e:results.append(e.code)
+a=threading.Thread(target=attempt,args=(fail,));a.start();assert entered.wait(2)
+b=threading.Thread(target=attempt,args=(apply,));b.start();assert waiting.wait(2)
+release.set();a.join(2);assert retrying.wait(2)
+try:
+ assert server.operation_locks.get('shared') is lock
+ waiting.clear()
+ c=threading.Thread(target=attempt,args=(apply,));c.start();assert waiting.wait(2)
+finally:finish.set();b.join(2)
+c.join(2)
+assert calls==[1] and results.count({'ok':True})==2 and 'E_BUSY' in results
+assert not server.operation_users
+assert server.dispatch('health/status',{})['operations']==1
+print(json.dumps({'applied':len(calls)}))
+`)).toEqual({ applied: 1 });
+  });
+
   it('keeps 10,000 input mutations bounded while a saturated ordinary journal remains replay-safe', () => {
     expect(run(String.raw`
-server=m.Server();server.dispatch('initialize',{'clientId':'bounded-input'})
+server=m.Server();server.dispatch('initialize',{'clientId':'bounded-input'});server.max_operations=4096
 calls={'write':0,'resize':0}
 def action(kind):
  def apply(p):
@@ -34,7 +112,7 @@ def action(kind):
 record=types.SimpleNamespace(write_lane=m.InputLane(),resize_lane=m.InputLane(),write=action('write'),resize=action('resize'))
 server.processes['p']=record
 stamp=time.monotonic()
-server.operations={str(i):('digest',{'n':i},stamp) for i in range(m.MAX_OPERATIONS)}
+server.operations={str(i):('digest',{'n':i},stamp) for i in range(server.max_operations)}
 server.operation_locks={key:threading.Lock() for key in server.operations}
 before=dict(server.operations)
 for i in range(5000):
@@ -44,7 +122,7 @@ for i in range(5000):
   assert result['nextSeq']==str(i+1)
   assert server.dispatch('process/'+kind,params)==result
 assert calls=={'write':5000,'resize':5000},calls
-assert server.operations==before and len(server.operation_locks)==m.MAX_OPERATIONS
+assert server.operations==before and len(server.operation_locks)==server.max_operations
 assert record.write_lane.next_seq==record.resize_lane.next_seq==5000
 expect_error('E_OPERATION_CONFLICT',lambda:server.dispatch('process/resize',dict(params,cols=81)))
 expect_error('E_CURSOR',lambda:server.dispatch('process/resize',dict(params,afterSeq='0')))
@@ -82,7 +160,7 @@ with tempfile.TemporaryDirectory() as root:
  expect_error('E_RESOURCE_LIMIT',lambda:server.dispatch('fs/readOpen',{'workspaceId':'w','path':'file','handleId':'extra','operationId':'extra'}))
  expect_error('E_RESOURCE_RETIRED',lambda:server.dispatch('fs/readOpen',{'workspaceId':'w','path':'file','handleId':'a','operationId':'reopen-a'}))
  # Journal pressure cannot consume any live resource's reserved retirement slot.
- server.operations={str(i):('digest',{},clock[0]) for i in range(m.MAX_OPERATIONS)}
+ server.operations={str(i):('digest',{},clock[0]) for i in range(server.max_operations)}
  server.operation_locks={key:threading.Lock() for key in server.operations}
  assert server.dispatch('fs/close',{'handleId':'b','operationId':'close-b'})=={'closed':True}
  assert server.dispatch('fs/close',{'handleId':'b','operationId':'different-close-b'})=={'closed':True}
@@ -102,7 +180,7 @@ class Process:
  def terminate(self,*args):return {'running':False}
 server=m.Server();server.dispatch('initialize',{'clientId':'process-cleanup-budget'})
 record=Process();server.processes['p']=record
-server.operations={str(i):('digest',{},clock[0]) for i in range(m.MAX_OPERATIONS)}
+server.operations={str(i):('digest',{},clock[0]) for i in range(server.max_operations)}
 server.operation_locks={key:threading.Lock() for key in server.operations}
 with server.resources_lock:
  for i in range(3):server.cancel_allocation('cancelled-'+str(i))
@@ -154,7 +232,7 @@ request(link,'workspace/open',{'workspaceId':'w','operationId':'w','path':tempfi
 request(link,'process/start',{'workspaceId':'w','processId':'p','operationId':'p','argv':[sys.executable,'-u','-c','import sys; sys.stdout.write(sys.stdin.read())']})
 server=state.sessions['socket-input'];record=server.processes['p']
 with server.resources_lock:
- server.operations={str(i):('digest',{},time.monotonic()) for i in range(m.MAX_OPERATIONS)}
+ server.operations={str(i):('digest',{},time.monotonic()) for i in range(server.max_operations)}
  server.operation_locks={key:threading.Lock() for key in server.operations}
 params={'processId':'p','operationId':'first','afterSeq':'0','data':base64.b64encode(b'EXACTLY_ONCE\n').decode()}
 first=request(link,'process/write',params);assert first['nextSeq']=='1'

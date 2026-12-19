@@ -7,3 +7,5 @@ coverage/
 .npm-cache/
 dist/
 profile_output/
+__pycache__/
+*.pyc

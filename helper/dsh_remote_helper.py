@@ -27,7 +27,7 @@ import threading
 import tempfile
 import time
 import importlib.util
-from collections import deque
+from collections import OrderedDict, deque
 from contextlib import contextmanager
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -37,7 +37,7 @@ import termios
 # DSH_BUNDLED_EXTENSIONS
 
 PROTOCOL = "1"
-VERSION = "0.13.5"
+VERSION = "0.13.6"
 MAX_FRAME = 1_048_576
 MAX_READ = 64 * 1024 * 1024
 MAX_INLINE_READ = 512 * 1024
@@ -48,7 +48,9 @@ MAX_WORKSPACES = 64
 MAX_PROCESSES = 32
 MAX_READ_HANDLES = 64
 MAX_WRITE_HANDLES = 16
-MAX_OPERATIONS = 4096
+DEFAULT_MAX_OPERATIONS = 4096
+MIN_OPERATIONS = 1024
+MAX_OPERATIONS = 32768
 MAX_CLEANUP_IDENTITIES = 4096
 MAX_OUTSTANDING = 128
 MAX_CONCURRENT = 32
@@ -456,9 +458,10 @@ class Server:
         self.workspaces: Dict[str, Workspace] = {}
         self.opening_workspaces: Dict[str, object] = {}
         self.closed = False
-        self.operations: Dict[str, Tuple[str, Dict[str, Any], float]] = {}
+        self.operations: Dict[str, Tuple[str, Dict[str, Any], float]] = OrderedDict()
         self.write_coordinator = write_coordinator or PathLockCoordinator()
         self.operation_locks: Dict[str, threading.Lock] = {}
+        self.operation_users: Dict[str, int] = {}
         self.resources_lock = threading.RLock()
         self.cleanup_lock = threading.RLock()
         self.closed_resources: Dict[Tuple[str, str], Tuple[Dict[str, Any], float]] = {}
@@ -472,6 +475,7 @@ class Server:
         self.initialized = False; self.resume_supported = resume_supported; self.resume_next = False
         self.client_id: Optional[str] = None; self.detached_at: Optional[float] = None; self.attached = False
         self.retention_ms = 600000 if resume_supported else 0
+        self.max_operations = DEFAULT_MAX_OPERATIONS
         self.started = time.monotonic()
         self.server_id = server_id or secrets.token_hex(16); self.session_id = secrets.token_hex(16)
         self.resume_token = secrets.token_urlsafe(32)
@@ -535,31 +539,49 @@ class Server:
             return data, before, version_for(fd, data, before)
         finally: os.close(fd)
 
+    def prune_operations(self) -> None:
+        # Called under resources_lock. Completion timestamps and insertion
+        # order are recorded together; a replay never moves a receipt.
+        cutoff = time.monotonic() - max(self.retention_ms / 1000, 600)
+        expired = []
+        for key, value in self.operations.items():
+            if value[2] > cutoff:
+                break
+            if key not in self.operation_users:
+                expired.append(key)
+        for key in expired:
+            del self.operations[key]
+            del self.operation_locks[key]
+
     def guarded(self, opid: Any, params: Dict[str, Any], fn: Any) -> Dict[str, Any]:
         opid = valid_id(opid, "operationId")
         digest = hashlib.sha256(json.dumps(params, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         with self.resources_lock:
-            now = time.monotonic(); ttl = max(self.retention_ms / 1000, 600)
-            expired = [key for key, value in self.operations.items()
-                       if now-value[2] >= ttl and not self.operation_locks[key].locked()]
-            for key in expired:
-                del self.operations[key]; self.operation_locks.pop(key, None)
-            if opid not in self.operation_locks and len(self.operation_locks) >= MAX_OPERATIONS:
+            self.prune_operations()
+            if opid not in self.operation_locks and len(self.operation_locks) >= self.max_operations:
                 raise RpcError("E_RESOURCE_LIMIT", "operation journal is full")
-            lock = self.operation_locks.setdefault(opid, threading.Lock())
-        with lock:
-            with self.resources_lock: old = self.operations.get(opid)
-            if old:
-                if old[0] != digest: raise RpcError("E_OPERATION_CONFLICT", "operationId was reused with different params")
-                return old[1]
-            try: result = fn()
-            except Exception:
-                with self.resources_lock:
-                    if opid not in self.operations and self.operation_locks.get(opid) is lock:
-                        self.operation_locks.pop(opid, None)
-                raise
-            with self.resources_lock: self.operations[opid] = (digest, result, time.monotonic())
-            return result
+            lock = self.operation_locks.get(opid)
+            if lock is None:
+                lock = self.operation_locks[opid] = threading.Lock()
+            # Count queued users too. A failed call must not retire the lock
+            # between a waiting retry taking its reference and acquiring it.
+            self.operation_users[opid] = self.operation_users.get(opid, 0) + 1
+        try:
+            with lock:
+                with self.resources_lock: old = self.operations.get(opid)
+                if old:
+                    if old[0] != digest: raise RpcError("E_OPERATION_CONFLICT", "operationId was reused with different params")
+                    return old[1]
+                result = fn()
+                with self.resources_lock: self.operations[opid] = (digest, result, time.monotonic())
+                return result
+        finally:
+            with self.resources_lock:
+                self.operation_users[opid] -= 1
+                if not self.operation_users[opid]:
+                    del self.operation_users[opid]
+                    if opid not in self.operations:
+                        del self.operation_locks[opid]
 
     def prune_cleanup(self) -> None:
         # Called with resources_lock. Live resources reserve their retirement
@@ -637,14 +659,18 @@ class Server:
             proto = p.get("protocol", {"min": 1, "max": 1})
             if int(proto.get("min", 1)) > 1 or int(proto.get("max", 1)) < 1:
                 raise RpcError("E_PROTOCOL_VERSION", "no compatible protocol version")
+            requested_max = operation_journal_limit(p)
             client_id = p.get("clientId")
             client_id = valid_id(client_id, "clientId")
             if self.client_id is not None and self.client_id != client_id: raise RpcError("E_RESUME_DENIED", "clientId does not match session")
+            # A resume is the same session and keeps its original journal budget.
+            if not self.resume_next and requested_max is not None:
+                self.max_operations = requested_max
             self.client_id = client_id; self.initialized = True; resumed = self.resume_next; self.resume_next = False
             return {"protocol": 1, "session": {"sessionId": self.session_id, "clientId": client_id,
                     "resumeToken": self.resume_token, "resumed": resumed,
                     "retentionMs": self.retention_ms, "serverEpoch": self.server_id},
-                    "capabilities": self.capabilities(), "limits": protocol_limits()}
+                    "capabilities": self.capabilities(), "limits": protocol_limits(self.max_operations)}
         if not self.initialized: raise RpcError("E_NOT_INITIALIZED", "initialize must be called first")
         if method.startswith('transfer/'):
             with TRANSFER_MODULE_LOCK:
@@ -670,12 +696,17 @@ class Server:
         if method == "health/ping": return {"nonce": p.get("nonce"), "ok": True}
         if method == "environment/check": return check_environment()
         if method == "environment/resolveExecutable": return resolve_executable(p)
-        if method == "health/status": return {"ok": True, "home": os.path.realpath(os.path.expanduser("~")),
+        if method == "health/status":
+            with self.resources_lock:
+                self.prune_operations()
+                operations, max_operations = len(self.operation_locks), self.max_operations
+            return {"ok": True, "home": os.path.realpath(os.path.expanduser("~")),
                 "uptimeMs": int((time.monotonic()-self.started)*1000), "workspaces": len(self.workspaces),
                 "openingWorkspaces": len(self.opening_workspaces),
                 "discoveries": len(self.discoveries),
                 "processes": len(self.processes), "pathLocks": self.write_coordinator.count(),
-                "readHandles": len(self.read_handles), "writeHandles": len(self.write_handles)}
+                "readHandles": len(self.read_handles), "writeHandles": len(self.write_handles),
+                "operations": operations, "maxOperations": max_operations}
         if method == "workspace/open":
             def open_workspace() -> Dict[str, Any]:
                 wid = valid_id(p.get("workspaceId") or secrets.token_hex(16), "workspaceId")
@@ -2001,6 +2032,8 @@ class DaemonState:
             self.connections = max(0, self.connections - 1); self.last_activity = time.monotonic()
 
     def acquire(self, params: Dict[str, Any]) -> Server:
+        # Reject invalid configuration before allocating a retained session.
+        operation_journal_limit(params)
         client_id = params.get("clientId")
         client_id = valid_id(client_id, "clientId")
         with self.lock:
@@ -2066,14 +2099,24 @@ def hello(server_id: str, resume: bool) -> Dict[str, Any]:
         "capabilities": probe.capabilities(), "limits": protocol_limits()}}
 
 
-def protocol_limits() -> Dict[str, int]:
+def operation_journal_limit(params: Dict[str, Any]) -> Optional[int]:
+    if "maxOperations" not in params:
+        return None
+    value = params["maxOperations"]
+    if type(value) is not int or not MIN_OPERATIONS <= value <= MAX_OPERATIONS:
+        raise RpcError("E_INVALID_PARAMS", f"maxOperations must be an integer from {MIN_OPERATIONS} to {MAX_OPERATIONS}")
+    return value
+
+
+def protocol_limits(max_operations: int = DEFAULT_MAX_OPERATIONS) -> Dict[str, int]:
     return {"maxFrameBytes": MAX_FRAME, "maxReadBytes": MAX_READ, "maxInlineReadBytes": MAX_INLINE_READ,
             "maxWriteBytes": MAX_WRITE,
             "maxWriteChunkBytes": MAX_WRITE_CHUNK, "maxWorkspaces": MAX_WORKSPACES,
             "maxProcesses": MAX_PROCESSES, "maxReadHandles": MAX_READ_HANDLES,
             "maxWriteHandles": MAX_WRITE_HANDLES,
             "maxCleanupIdentities": MAX_CLEANUP_IDENTITIES,
-            "maxOperations": MAX_OPERATIONS, "maxOutstanding": MAX_OUTSTANDING, "maxConcurrent": MAX_CONCURRENT,
+            "maxOperations": max_operations, "minOperations": MIN_OPERATIONS, "maxAllowedOperations": MAX_OPERATIONS,
+            "maxOutstanding": MAX_OUTSTANDING, "maxConcurrent": MAX_CONCURRENT,
             "maxSessions": MAX_SESSIONS, "maxConnections": MAX_CONNECTIONS,
             "maxProcessOutputBytes": OUTPUT_LIMIT, "maxListEntries": 1000, "maxListScan": MAX_LIST_SCAN}
 

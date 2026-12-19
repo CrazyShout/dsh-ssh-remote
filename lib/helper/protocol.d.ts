@@ -67,6 +67,7 @@ export interface InitializeParams {
     protocol?: HelperProtocolRange;
     resumeToken?: string;
     retentionMs?: number;
+    maxOperations?: number;
 }
 export interface HelperSession {
     sessionId: string;
