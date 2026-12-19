@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
-const documents = ['README.md', 'README.en.md', 'CHANGELOG.md', 'docs/TECHNICAL.md', 'docs/TROUBLESHOOTING.md', 'docs/RELEASING.md'];
+const documents = ['README.md', 'README.en.md', 'CHANGELOG.md', 'docs/TECHNICAL.md', 'docs/TROUBLESHOOTING.md', 'docs/RELEASING.md', 'docs/OFFICIAL-SSH.md'];
 for (const name of documents) {
   const content = await readFile(resolve(root, name), 'utf8');
   for (const [, target] of content.matchAll(/\]\(([^\s)]+)\)/gu)) {

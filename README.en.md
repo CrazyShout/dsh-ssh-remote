@@ -2,13 +2,15 @@
 
 [中文](README.md) · [Download 0.14.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.14.0) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-> **About official DSH SSH:** DSH's experimental Environment runs agent tools on an SSH host, but does not move the file tree, interactive terminal or diff view there. This project remains open. Try the official option in a separate profile if you only need remote agent tools. For existing workspaces and sessions, see the [trial, migration and rollback notes](docs/OFFICIAL-SSH.md) before removing anything.
+> **Official SSH or this plugin?** DSH 0.3.0-rc.4's Host option runs agent tools remotely. The file tree, interactive terminals and diffs stay local. Keep this plugin for remote files and terminals. See the [trial and rollback notes](docs/OFFICIAL-SSH.md) before switching existing workspaces.
 
 Open an SSH workspace inside DeepSeek Harness. Browse files and run commands in its native panels, with remote editing, `@` references, port forwarding and file transfers. Reuse `~/.ssh/config`; no full DSH installation is needed on the server.
 
 ## Install: copy, install, connect
 
 Already have working **DSH** and an **SSH alias**? Start here. Desktop includes its runtime; you do not need to install Node separately.
+
+The **0.14.0** archive below targets DSH 0.2. Support for the new **0.3.0-rc.4** UI is on the main branch, not in this archive. [Missing SSH controls?](docs/TROUBLESHOOTING.md)
 
 ### Desktop / Web
 
@@ -87,7 +89,7 @@ Run `ssh devbox`, verify the host fingerprint on first login, then `exit`. The p
 ssh -o BatchMode=yes devbox true
 ~~~
 
-Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper; host diagnostics are in **Settings → Plugins → SSH connections**. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
+Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper. For host diagnostics open **Settings → Plugins (or Built-in plugins) → SSH connections**. On DSH 0.3.0-rc.4 use **Plugins → SSH connections** in the sidebar. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
 
 Development builds only (not the published 0.14.0): if the [operation journal is full](docs/TROUBLESHOOTING.md), adjust its limit under **Connection details**. Usually the default is sufficient. Saving reconnects that host.
 
@@ -98,7 +100,7 @@ Compatibility coverage: **0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.2-rc.1 / 0.
 | Purpose | Requirement |
 | --- | --- |
 | Desktop | Official DSH Desktop, with its bundled Node and package manager |
-| CLI / Web | Node 22+, `dsh` and `pnpm` on PATH |
+| CLI / Web | `dsh` and `pnpm` on PATH. The 0.2 matrix uses Node 22/24. DSH 0.3.0-rc.4 requires Node 24.x (at least 24.22.3) or 26.13.1 and newer |
 | Basic remote connection | Local OpenSSH and non-interactive authentication; remote Python 3.8+ |
 | Search and `@` completion | Remote ripgrep; Git workspace discovery also needs Git |
 | Restricted model commands | Remote Linux and working bubblewrap with `--bind-fd` (upstream 0.10.0+ or a distribution backport); not required for browsing or human terminals |

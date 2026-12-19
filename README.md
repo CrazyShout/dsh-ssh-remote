@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [下载 0.14.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.14.0) · [更新记录](CHANGELOG.md) · [排错](docs/TROUBLESHOOTING.md)
 
-> **关于 DSH 官方 SSH：** 官方的实验性 Environment 已能把 Agent 工具放到 SSH 主机运行，但不接管界面里的文件树、终端和差异视图。本项目暂不归档。只需要 Agent 远程执行可先在隔离配置中试用官方方案；已有远程工作区或会话的用户请先看[试用、迁移和回退说明](docs/OFFICIAL-SSH.md)，不要直接删旧配置。
+> **官方 SSH 还是这个插件？** DSH 0.3.0-rc.4 的“主机”负责让 Agent 工具在远端运行，文件树、手动终端和差异视图仍在本机。需要远程文件和终端的用户可继续使用本插件。已有工作区请先看[试用与回退说明](docs/OFFICIAL-SSH.md)。
 
 **远程开发，像在本地一样顺手。**
 
@@ -11,6 +11,8 @@
 ## 安装：复制、安装、连接
 
 已有可用的 **DSH** 和 **SSH 别名**？直接从这里开始。Desktop 自带运行时，不必额外安装 Node。
+
+以下安装包为 **0.14.0**，面向 DSH 0.2 系列。**DSH 0.3.0-rc.4** 的入口适配目前仅在主线，尚未包含在该安装包里。[找不到 SSH 入口？](docs/TROUBLESHOOTING.md)
 
 ### Desktop / Web
 
@@ -89,7 +91,7 @@ Host devbox
 ssh -o BatchMode=yes devbox true
 ~~~
 
-随后按上面的三步安装连接，在原生终端运行 `pwd` 验证远端目录，无需发送模型消息。首次连接会部署匹配的 Python helper；主机诊断位于 **设置 → 插件 → SSH 连接**。自定义 `Port`、`IdentityFile`、`ProxyJump` 仍写在 OpenSSH 配置中，不必在插件里重复填写。
+随后按上面的三步安装连接，在原生终端运行 `pwd` 验证远端目录，无需发送模型消息。首次连接会部署匹配的 Python helper。主机诊断在 **设置 → 插件（或内置插件）→ SSH 连接**；DSH 0.3.0-rc.4 改为左侧 **插件 → SSH 连接**。自定义 `Port`、`IdentityFile`、`ProxyJump` 仍写在 OpenSSH 配置中，不必在插件里重复填写。
 
 开发版（不含已发布的 0.14.0）：遇到 [操作日志已满](docs/TROUBLESHOOTING.md) 时，可在主机的“连接详情”调整容量。通常无需修改；保存会重连该主机。
 
@@ -100,7 +102,7 @@ ssh -o BatchMode=yes devbox true
 | 用途 | 要求 |
 | --- | --- |
 | Desktop | 官方 DSH Desktop，自带 Node 和包管理器 |
-| CLI / Web | Node 22+，`dsh` 与 `pnpm` 可用 |
+| CLI / Web | `dsh` 与 `pnpm` 可用；0.2 系列测试使用 Node 22/24。DSH 0.3.0-rc.4 需 Node 24.x（至少 24.22.3）或 26.13.1 及以上 |
 | 基础远程连接 | 本机 OpenSSH、可用的非交互认证；远端 Python 3.8+ |
 | 文件搜索与 `@` 补全 | 远端 ripgrep；Git 工作区索引还需要 Git |
 | 模型受限命令执行 | 远端 Linux 和支持 `--bind-fd` 的可用 bubblewrap（上游 0.10.0+ 或发行版回补）；浏览文件、人工终端不要求它 |
