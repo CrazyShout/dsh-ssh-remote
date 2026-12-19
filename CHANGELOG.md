@@ -5,6 +5,8 @@
 - SSH 连接设置的“连接详情”新增按主机配置的 Helper 操作日志上限，默认 4096，仅接受 1024–32768 的整数。面板显示配置值、握手后的实际值和当前占用；保存后只重连该主机。
 - helper 0.13.6 通过 initialize 接收 maxOperations，并在 health/status 返回当前 journal 用量。旧 helper 会继续报告旧默认值 4096，面板明确提示配置未生效。
 - English: add a per-host Helper operation journal limit under SSH connection details. The default is 4096; the allowed integer range is 1024–32768. Show configured/effective/current values and reconnect only the selected host. Helper 0.13.6 accepts maxOperations during initialize and reports live usage from health/status.
+- 修复 #54：SSH 在初始化回执丢失后，会用新客户端 ID 有界地重试一次；若已收到 token，则在首次健康检查前保存，优先恢复原会话。
+- Fix #54: recover once with a fresh client ID after a lost initialize receipt; retain a received token before the initial health check so an existing session can resume.
 
 ## 0.14.0
 
