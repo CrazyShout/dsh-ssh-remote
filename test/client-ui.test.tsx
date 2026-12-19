@@ -227,6 +227,37 @@ describe('rendered SSH settings', () => {
     expect(group('alpha').textContent).toContain('Install ripgrep');
   });
 
+  it('distinguishes the remote platform from the local installer and keeps per-host diagnostic snapshots separate', async () => {
+    const ssh = remote();
+    const pending = deferred();
+    ssh.diagnostics.mockImplementation(async alias => alias === 'alpha' ? pending.promise : ok({
+      ...status('degraded'), alias, assetPath: '/local/helper.py',
+      capabilities: { process: { sandbox: 'none' } },
+    }));
+    await render(SshRemotePanel, { ssh });
+    await click('诊断', group('alpha'));
+    await click('诊断', group('beta'));
+    await act(async () => pending.resolve(ok({
+      ...status('connected'), alias: 'alpha', assetPath: '/local/helper.py',
+      remotePlatform: { system: 'Linux', machine: 'x86_64' },
+      capabilities: { process: { sandbox: 'bwrap' } },
+    })));
+    expect(group('alpha').textContent).toContain('远端系统：Linux · x86_64');
+    expect(group('alpha').textContent).toContain('远端沙箱：bubblewrap');
+    expect(group('beta').textContent).toContain('远端沙箱：不可用');
+    expect(group('beta').textContent).not.toContain('x86_64');
+    const raw = group('alpha').querySelector('pre')!.closest('details')!;
+    expect(raw.open).toBe(false);
+    expect(raw.textContent).toContain('assetPath 是 DSH 所在机器上的安装源');
+    expect(raw.textContent).toContain('/local/helper.py');
+    await click('关闭', group('alpha'));
+    expect(group('alpha').querySelector('pre')).toBeNull();
+    expect(group('beta').querySelector('pre')).not.toBeNull();
+    await click('停止 / 断开', group('beta'));
+    expect(group('beta').querySelector('pre')).toBeNull();
+    expect(group('beta').textContent).not.toContain('远端沙箱');
+  });
+
   it('reads journal usage only for expanded hosts and does not reconnect unchanged limits', async () => {
     const ssh = remote();
     await render(SshRemotePanel, { ssh });

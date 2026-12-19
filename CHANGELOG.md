@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- #47：诊断跟随各自主机，显示握手报告的远端系统、架构和沙箱状态。原始诊断可展开，标明本机安装源的含义。
+- English: show per-host diagnostics with the remote system, architecture and sandbox, and label the local installation path in expandable details.
 - 适配 DSH 0.3.0-rc.4 的 **插件 → SSH 连接**。两个“添加工作区”入口与设置页分别注册，缺少其中一项不再阻止其余入口加载。保留旧版 DSH 的设置页签。
 - English: support DSH 0.3.0-rc.4's **Plugins → SSH connections** tab and the 0.2 settings tab. Register the sidebar and new-session pickers independently of each other and of plugin settings.
 

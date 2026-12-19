@@ -67,8 +67,11 @@ ssh devbox 'uname -s; command -v bwrap; bwrap --version; bwrap --help | grep -- 
 
 - 没有 `--bind-fd`：更新远端发行版的 bubblewrap，使其提供该能力。插件不会自动安装软件或放开权限。
 - 已有该参数：保留插件诊断中的失败阶段及退出码，检查远端 namespace / 挂载策略；简单的 `--ro-bind / / /bin/true` 成功并不能证明完整探测通过。
-- helper 通过 SSH 在远端运行，代码位于 `~/.local/share/dsh-remote-helper/releases/<sha256>/helper.py`；不在 `~/.dsh-workspace`。诊断里的 `hello.platform` 是远端 helper 的实际系统，不是 Desktop 所在系统。
+- 诊断里的 `assetPath` 是 DSH 所在机器上的安装源，看到 Mac 路径不表示命令在 Mac 上运行。helper 通过 SSH 在远端运行，代码位于 `~/.local/share/dsh-remote-helper/releases/<sha256>/helper.py`。开发版在已连接主机的“诊断”里显示握手报告的远端系统与架构（`remotePlatform`）；旧版没有这个字段。
+- 查看 `capabilities.process.sandbox`：`bwrap` 表示远端探测通过，`none` 表示本次探测没有可用的受限沙箱。这不是对每条命令的成功保证；注意区分 SSH 连通与具体命令是否获准。
 - 探测结果按 helper daemon 缓存。更新 bubblewrap 后，先保存工作、停止该连接的任务再断开；等旧 helper 的空闲保留期结束后重新连接，或使用含新 helper 哈希的插件版本。仅刷新页面不保证重做探测。不要清空其他任务的 helper 目录，也不要改成 full-access 来冒充修复。
+
+The diagnostics field `assetPath` is the installer source on the DSH host. A Mac path does not locate the running helper. Development builds show the connected helper's reported system and architecture (`remotePlatform`). In `capabilities.process.sandbox`, `bwrap` means the remote probe passed; `none` means no supported sandbox was available. Neither establishes that a particular command will succeed.
 
 English: the sandbox probe executes `--bind-fd`, PID namespaces and private `/tmp` mounts, not just a version check. Upstream 0.9.0 lacks FD binds; 0.10.0 introduces them and older distribution packages may backport them. Check the actual help output on the SSH host. If the option exists, investigate the reported probe exit/timeout and the host namespace/mount policy. The helper runs remotely under `~/.local/share/dsh-remote-helper`, not on the Mac or under `~/.dsh-workspace`. Probe results are cached for the daemon lifetime; after changing bwrap, stop this connection's work and let its disconnected daemon expire before reconnecting (or use a plugin with a new helper hash). A page refresh is not a fresh probe. Restricted execution stays fail-closed.
 

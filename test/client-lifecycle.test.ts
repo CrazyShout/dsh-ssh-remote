@@ -30,6 +30,24 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe('client lifecycle', () => {
+  it('round-trips live diagnostics on both codecs and accepts older hosts without a platform', () => {
+    const previous = {
+      alias: 'gpu', status: 'connected', version: '0.13.6', sessionId: 'session',
+      capabilities: {}, error: '', helperSha256: 'a'.repeat(64), lastConnectedAt: 1,
+      lastHealthAt: 2, nextRetryAt: 0, stderr: '', assetPath: '/local/helper.py',
+    };
+    const live = { ...previous, remotePlatform: { system: 'Linux', machine: 'x86_64' } };
+    for (const descriptor of [
+      TYPERT.invocations.find(entry => entry.method === 'diagnostics'),
+      (TYPERT_REMOTE as any).descriptors.find((entry: { method: string }) => entry.method === 'diagnostics'),
+    ]) {
+      const codec = descriptor.result.create();
+      expect(codec.parse(previous)).toEqual(previous);
+      expect(codec.parse(live)).toEqual(live);
+      expect(() => codec.parse({ ...previous, remotePlatform: { system: 'Linux', machine: 42 } })).toThrow();
+    }
+  });
+
   it('ships helper lifecycle methods from the source-owned Remote descriptor', () => {
     const methods = (TYPERT_REMOTE as any).descriptors.map((entry: { method: string }) => entry.method);
     expect(methods).toEqual(expect.arrayContaining([

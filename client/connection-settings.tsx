@@ -10,6 +10,30 @@ import { usePageVisible } from './workbench.js';
 import { withReadDeadline, withMutationDeadline, messageOf, subtleText, dimmedText, helperStateLabel, helperCapabilitySummary, searchSummary, localizeSourceText } from './connection-ui.js';
 import { MigrationWizard } from './migration.js';
 type HostAction = 'connect' | 'disconnect' | 'retry' | 'diagnostics';
+function HostDiagnostics({ snapshot, close }: { snapshot: HelperHostDiagnostics; close: () => void }) {
+    const { remotePlatform, capabilities, status } = snapshot;
+    const live = status === 'connected' || status === 'degraded';
+    const execution = capabilities.process;
+    const sandbox = live && execution && typeof execution === 'object' && 'sandbox' in execution ? execution.sandbox : undefined;
+    return <div style={{ ...subtleText, display: 'grid', gap: 6, marginTop: 8, overflowWrap: 'anywhere' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong>{snapshot.alias}{t('· 诊断')}</strong>
+        <Button size="sm" variant="ghost" onClick={close}>{t('关闭')}</Button>
+      </div>
+      {live && remotePlatform && <div>{t('远端系统：{value1}', { value1: [remotePlatform.system, remotePlatform.machine].filter(Boolean).join(' · ') })}</div>}
+      {sandbox === 'bwrap' && <div>{t('远端沙箱：bubblewrap')}</div>}
+      {sandbox === 'none' && <div>{t('远端沙箱：不可用')}</div>}
+      {!live && <div>{helperStateLabel(status)}</div>}
+      <details>
+        <summary style={{ cursor: 'pointer' }}>{t('原始诊断')}</summary>
+        <div style={dimmedText}>{t('assetPath 是 DSH 所在机器上的安装源，不是远端执行路径。')}</div>
+        <pre style={{ margin: '8px 0 0', maxHeight: 260, overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: 11 }}>
+          {JSON.stringify(snapshot, null, 2)}
+        </pre>
+      </details>
+    </div>;
+}
+
 export function SshRemotePanel({ ssh, connectionStatus }: {
     ssh: SshRemote;
     connectionStatus: ConnectionStatusStore;
@@ -19,7 +43,8 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
     const [loading, setLoading] = useState(false);
     const [actions, setActions] = useState<Record<string, HostAction | undefined>>({});
     const [hostErrors, setHostErrors] = useState<Record<string, string | undefined>>({});
-    const [details, setDetails] = useState<HelperHostDiagnostics | null>(null);
+    const [details, setDetails] = useState<Record<string, HelperHostDiagnostics | undefined>>({});
+    const clearDetails = (alias: string) => setDetails(current => current[alias] ? { ...current, [alias]: undefined } : current);
     const [journalDetails, setJournalDetails] = useState<Record<string, HelperJournalSettings | undefined>>({});
     const [journalDrafts, setJournalDrafts] = useState<Record<string, string | undefined>>({});
     const [journalBusy, setJournalBusy] = useState<Record<string, boolean | undefined>>({});
@@ -91,6 +116,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
     }
     useEffect(() => {
         mounted.current = true;
+        setDetails({});
         void load();
         return () => {
             mounted.current = false;
@@ -134,6 +160,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
         journalEpochs.current.set(alias, request);
         const isCurrent = () => mounted.current && journalEpochs.current.get(alias) === request;
         let refreshAfterFailure = false;
+        clearDetails(alias);
         setJournalBusy(current => ({ ...current, [alias]: true }));
         setJournalErrors(current => ({ ...current, [alias]: undefined }));
         try {
@@ -173,6 +200,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
     async function runHostAction(alias: string, action: HostAction): Promise<void> {
         const request = ++statusRevision.current;
         actionEpochs.current.set(alias, request);
+        clearDetails(alias);
         const isCurrent = () => mounted.current && actionEpochs.current.get(alias) === request;
         setActions(current => ({ ...current, [alias]: action }));
         setHostErrors(current => ({ ...current, [alias]: undefined }));
@@ -201,8 +229,10 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             if (!result.ok)
                 setHostErrors(current => ({ ...current, [alias]: result.error.message }));
             else {
-                if (action === 'diagnostics')
-                    setDetails(result.value as HelperHostDiagnostics);
+                if (action === 'diagnostics') {
+                    const diagnostic = result.value as HelperHostDiagnostics;
+                    setDetails(current => ({ ...current, [alias]: diagnostic }));
+                }
                 setConfig(current => current === null ? current : {
                     ...current,
                     hosts: current.hosts.map(host => host.alias === alias ? { ...host, helper: result.value } : host),
@@ -250,6 +280,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             const journalMismatch = journal.effectiveMaxOperations !== undefined && journal.effectiveMaxOperations !== journal.configuredMaxOperations;
             const unchanged = Number(journalDraft) === journal.configuredMaxOperations && !journalMismatch;
             const journalLoading = journalBusy[host.alias] === true;
+            const diagnostic = details[host.alias];
             return (<div key={host.alias} role="group" aria-label={t('SSH 主机 {value1}', { value1: host.alias })} style={cardStyle}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ fontWeight: 600 }}>{host.alias}</div>
@@ -311,19 +342,11 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
               </div>
               {['connected', 'degraded'].includes(host.helper.status) &&
                     <small style={subtleText}>{t('断开会结束此连接管理的终端和转发，并中断传输。')}</small>}
+              {diagnostic && diagnostic.status === host.helper.status && diagnostic.sessionId === host.helper.sessionId &&
+                    <HostDiagnostics snapshot={diagnostic} close={() => clearDetails(host.alias)}/>}
             </div>);
         })}
       </div>
-
-      {details && (<div style={{ padding: 12, border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <strong>{details.alias}{t('· 诊断')}</strong>
-            <Button size="sm" variant="ghost" onClick={() => setDetails(null)}>{t('关闭')}</Button>
-          </div>
-          <pre style={{ margin: '8px 0 0', maxHeight: 260, overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: 11 }}>
-            {JSON.stringify(details, null, 2)}
-          </pre>
-        </div>)}
 
       {config && config.legacyHostCount > 0 && (<MigrationWizard ssh={ssh} onComplete={() => void load()}/>)}
       {error && <div role="alert" style={{ color: 'var(--dsw-alias-label-error)' }}>{localizeSourceText(error)}</div>}

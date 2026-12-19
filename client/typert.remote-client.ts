@@ -137,6 +137,11 @@ const diagnosticsSchema = {
   parse(value: unknown) {
     helperStatusSchema.parse(value);
     const details = object(value, 'helper diagnostics');
+    if (details.remotePlatform !== undefined) {
+      const platform = object(details.remotePlatform, 'diagnostics.remotePlatform');
+      stringSchema.parse(platform.system);
+      stringSchema.parse(platform.machine);
+    }
     for (const key of ['alias', 'helperSha256', 'stderr', 'assetPath']) {
       if (typeof details[key] !== 'string') throw new Error(`diagnostics.${key} must be a string`);
     }

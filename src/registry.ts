@@ -457,8 +457,13 @@ function helperStatusView(status: RemoteHelperStatus): HelperHostStatus {
 }
 
 function helperDiagnosticsView(diagnostics: RemoteHelperDiagnostics): HelperHostDiagnostics {
+  // Manager snapshots can retain the last hello after a disconnect. Never
+  // present it as a current host or forward the remote home/shell paths.
+  const platform = diagnostics.state === 'connected' || diagnostics.state === 'degraded'
+    ? diagnostics.hello?.platform : undefined;
   return {
     alias: diagnostics.alias,
+    ...(platform && { remotePlatform: { system: platform.system, machine: platform.machine } }),
     ...helperStatusView(diagnostics),
     helperSha256: diagnostics.helperSha256 ?? '',
     lastConnectedAt: diagnostics.lastConnectedAt ?? 0,
