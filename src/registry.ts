@@ -442,25 +442,30 @@ async function helperHome(client: RemoteHelperClient): Promise<string> {
   return normalizeRemotePath(health.home);
 }
 
+function hasLiveHelper({ state }: RemoteHelperStatus): boolean {
+  return state === 'connected' || state === 'degraded';
+}
+
 function helperStatusView(status: RemoteHelperStatus): HelperHostStatus {
+  // Keep recovery metadata inside the manager, not in the current capability view.
+  const live = hasLiveHelper(status);
   return {
     status: status.state,
-    version: status.helperVersion ?? '',
+    version: live ? status.helperVersion ?? '' : '',
     sessionId: status.sessionId ?? '',
-    capabilities: status.capabilities === undefined ? {} : { ...status.capabilities },
+    capabilities: live ? { ...status.capabilities } : {},
     error: status.lastError ?? '',
     ...(status.errorCode === undefined ? {} : { errorCode: status.errorCode }),
     ...(status.retryable === undefined ? {} : { retryable: status.retryable }),
     ...(status.hint === undefined ? {} : { hint: status.hint }),
-    ...(status.environment === undefined ? {} : { environment: status.environment }),
+    ...(live && status.environment !== undefined ? { environment: status.environment } : {}),
   };
 }
 
 function helperDiagnosticsView(diagnostics: RemoteHelperDiagnostics): HelperHostDiagnostics {
   // Manager snapshots can retain the last hello after a disconnect. Never
   // present it as a current host or forward the remote home/shell paths.
-  const platform = diagnostics.state === 'connected' || diagnostics.state === 'degraded'
-    ? diagnostics.hello?.platform : undefined;
+  const platform = hasLiveHelper(diagnostics) ? diagnostics.hello?.platform : undefined;
   return {
     alias: diagnostics.alias,
     ...(platform && { remotePlatform: { system: platform.system, machine: platform.machine } }),

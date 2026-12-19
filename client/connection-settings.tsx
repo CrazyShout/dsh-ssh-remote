@@ -275,7 +275,9 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
             const busy = action !== undefined;
             const canStop = action === 'connect' || action === 'retry'
                 || ['connected', 'degraded', 'installing', 'connecting', 'reconnecting'].includes(host.helper.status);
-            const journal = journalDetails[host.alias] ?? host.journal;
+            const live = !snapshot.unavailable && ['connected', 'degraded'].includes(host.helper.status);
+            const saved = journalDetails[host.alias] ?? host.journal;
+            const journal: HelperJournalSettings = live ? saved : { configuredMaxOperations: saved.configuredMaxOperations };
             const journalDraft = journalDrafts[host.alias] ?? String(journal.configuredMaxOperations);
             const journalMismatch = journal.effectiveMaxOperations !== undefined && journal.effectiveMaxOperations !== journal.configuredMaxOperations;
             const unchanged = Number(journalDraft) === journal.configuredMaxOperations && !journalMismatch;
@@ -291,7 +293,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
               <div style={{ ...subtleText, overflowWrap: 'anywhere' }}>
                 {host.user ? `${host.user}@` : ''}{host.host}:{host.port}
               </div>
-              {host.helper.environment?.search.available === false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
+              {live && host.helper.environment?.search.available === false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
               {(hostErrors[host.alias] || host.helper.error) && <div role="alert" style={{ marginTop: 6, color: 'var(--dsw-alias-label-error)', fontSize: 12 }}>{localizeSourceText(hostErrors[host.alias] || host.helper.error)}</div>}
               {host.helper.hint && <div style={{ marginTop: 6, ...subtleText }}>{localizeSourceText(host.helper.hint)}</div>}
               <details onToggle={(event) => {
@@ -302,8 +304,8 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
                       if (!journalLoading) void loadJournal(host.alias);
                   }
               }}><summary style={subtleText}>{t('连接详情')}</summary>
-                <div style={dimmedText}>Helper {host.helper.version || t('尚未握手')} · {helperCapabilitySummary(host.helper.capabilities)}</div>
-                {host.helper.environment?.search.available !== false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
+                {live && <div style={dimmedText}>Helper {host.helper.version || t('尚未握手')} · {helperCapabilitySummary(host.helper.capabilities)}</div>}
+                {live && host.helper.environment?.search.available !== false && <div style={subtleText}>{searchSummary(host.helper)}</div>}
               {(host.proxyJump || host.proxyCommand || host.identityFile) && (<div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {host.proxyJump && <Pill>ProxyJump: {host.proxyJump}</Pill>}
                   {host.proxyCommand && <Pill>ProxyCommand</Pill>}
@@ -342,7 +344,7 @@ export function SshRemotePanel({ ssh, connectionStatus }: {
               </div>
               {['connected', 'degraded'].includes(host.helper.status) &&
                     <small style={subtleText}>{t('断开会结束此连接管理的终端和转发，并中断传输。')}</small>}
-              {diagnostic && diagnostic.status === host.helper.status && diagnostic.sessionId === host.helper.sessionId &&
+              {!snapshot.unavailable && diagnostic && diagnostic.status === host.helper.status && diagnostic.sessionId === host.helper.sessionId &&
                     <HostDiagnostics snapshot={diagnostic} close={() => clearDetails(host.alias)}/>}
             </div>);
         })}

@@ -260,6 +260,11 @@ describe('rendered SSH settings', () => {
 
   it('reads journal usage only for expanded hosts and does not reconnect unchanged limits', async () => {
     const ssh = remote();
+    // Even if a previous host reports its cached capabilities on disconnect,
+    // neither a late usage response nor cached search results are live.
+    ssh.disconnectHost.mockResolvedValue(ok(status('disconnected', {
+      version: 'old-version', environment: { search: { available: true, version: 'old-rg' } },
+    })));
     await render(SshRemotePanel, { ssh });
     await click('连接', group('alpha'));
     expect(ssh.journalSettings).not.toHaveBeenCalled();
@@ -274,12 +279,18 @@ describe('rendered SSH settings', () => {
     await click('连接', group('beta'));
     expect(ssh.journalSettings).not.toHaveBeenCalledWith('beta');
     const reads = ssh.journalSettings.mock.calls.length;
+    expect(group('alpha').textContent).toContain('当前占用：12 / 4096');
     await click('停止 / 断开', group('alpha'));
     expect(ssh.journalSettings).toHaveBeenCalledTimes(reads + 1);
+    expect(group('alpha').textContent).not.toMatch(/当前占用|实际生效|old-rg|old-version/u);
+    expect(group('alpha').textContent).toContain('配置值：4096');
   });
 
   it('shows live usage, rejects above the hard cap, and saves the cap explicitly', async () => {
     const ssh = remote();
+    const data = config(['alpha']);
+    data.hosts[0].helper = status('connected');
+    ssh.config.mockResolvedValue(ok(data));
     await render(SshRemotePanel, { ssh });
     const details = group('alpha').querySelector('details')!;
     await act(async () => {
@@ -363,6 +374,7 @@ describe('rendered SSH settings', () => {
   it('warns when an older helper ignores the configured journal limit', async () => {
     const ssh = remote();
     const data = config(['alpha']);
+    data.hosts[0].helper = status('connected');
     data.hosts[0].journal = { configuredMaxOperations: 8192 };
     ssh.config.mockResolvedValue(ok(data));
     ssh.journalSettings.mockResolvedValue(ok({
