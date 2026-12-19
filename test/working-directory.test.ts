@@ -10,7 +10,7 @@ import { formatSshUri, parseSshUri } from '../src/types.js';
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => { for (const dispose of cleanup.splice(0).reverse()) await dispose(); });
-const realSdk = process.env.DSH_TEST_SDK_VERSION?.startsWith('0.2.2-') === true;
+const realSdk = /^0\.(?:2\.2|3\.0)-/u.test(process.env.DSH_TEST_SDK_VERSION ?? '');
 
 async function fixture(official = false, install = true) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-directory-test-'));

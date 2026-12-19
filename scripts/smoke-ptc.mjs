@@ -37,7 +37,8 @@ async function connect(resumeToken) {
   const exited = once(child, 'exit'); child.stderr.on('data', data => process.stderr.write(data));
   const rpc = new RemoteHelperRpcClient({ readable: child.stdout, writable: child.stdin });
   connections.push({ child, exited, rpc });
-  await rpc.initialize({ clientId: 'isolated-issue-35-36', resumeToken });
+  // Resuming with a different requested capacity must not reset live receipts.
+  await rpc.initialize({ clientId: 'isolated-issue-35-36', resumeToken, maxOperations: resumeToken ? 4096 : 8192 });
   return rpc;
 }
 try {
@@ -64,6 +65,7 @@ try {
     const result = await run(`
       const fs = await import('node:fs/promises');
       const marker = await fs.readFile('中文 file.txt', 'utf8');
+      console.log(marker);
       const payload = await tools.echo('x'.repeat(180000));
       let write = 'allowed'; try { await fs.writeFile('written-${mode}', marker); } catch(e) { write = e.code; }
       let privateVisible = false; try { await fs.stat(${JSON.stringify(socket + '.auth')}); privateVisible = true; } catch {}
@@ -71,6 +73,10 @@ try {
     `, mode, [{ global: 'tools', functions: { echo: async value => value } }]);
     assert.equal(result.error, undefined, JSON.stringify(result));
     assert.equal(result.value.marker, 'SSH_PTC_MARKER'); assert.equal(result.value.size, 180000);
+    if ('output' in result) {
+      assert.equal(result.output.map(part => { assert.equal(part.type, 'text'); return part.text; }).join(''), 'SSH_PTC_MARKER\n');
+      assert.notEqual(result.outputTruncated, true);
+    } else assert.deepEqual(result.logs, ['SSH_PTC_MARKER']);
     assert.equal(result.value.cwd, root + '/work');
     assert.equal(result.value.write === 'allowed', mode !== 'read-only');
     if (mode !== 'danger-full-access') assert.equal(result.value.privateVisible, false);
@@ -87,10 +93,15 @@ try {
     await runtime.release(owner); report.checks.persistentState = true;
   }
   await router.dispose(); router = undefined;
+  const before = await client.call('health/status');
+  assert.equal(before.maxOperations, 8192); assert.ok(before.operations >= 2);
   const old = client; const token = old.session.resumeToken; const sessionId = old.sessionId;
   old.close(); connections.at(-1).child.stdin.end(); await connections.at(-1).exited;
   client = await connect(token);
   assert.equal(client.sessionId, sessionId); assert.equal(client.session.resumed, true);
+  const after = await client.call('health/status');
+  assert.equal(after.maxOperations, before.maxOperations); assert.equal(after.operations, before.operations);
+  report.checks.journalRetained = true;
   const read = await client.call('fs/read', { workspaceId: 'fixture', path: '中文 file.txt' });
   assert.equal(Buffer.from(read.data, 'base64').toString(), 'SSH_PTC_MARKER');
   report.checks.authenticatedResume = true;
