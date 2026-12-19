@@ -1,5 +1,10 @@
 # Changelog / 更新记录
 
+## Unreleased
+
+- 修复 #54：SSH 在初始化回执丢失后，会用新客户端 ID 有界地重试一次；若已收到 token，则在首次健康检查前保存，优先恢复原会话。
+- Fix #54: recover once with a fresh client ID after a lost initialize receipt; retain a received token before the initial health check so an existing session can resume.
+
 ## 0.14.0
 
 - 兼容 DSH Forge 的空会话分支控件：首次只读取本地分支，搜索只查询，选定后才 fetch 单个远端分支；远端分支建立本地跟踪分支；基于当前 HEAD 创建并切换新分支。

@@ -2,6 +2,8 @@
 
 [中文](README.md) · [Download 0.14.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.14.0) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
+> **About official DSH SSH:** DSH's experimental Environment runs agent tools on an SSH host, but does not move the file tree, interactive terminal or diff view there. This project remains open. Try the official option in a separate profile if you only need remote agent tools. For existing workspaces and sessions, see the [trial, migration and rollback notes](docs/OFFICIAL-SSH.md) before removing anything.
+
 Open an SSH workspace inside DeepSeek Harness. Browse files and run commands in its native panels, with remote editing, `@` references, port forwarding and file transfers. Reuse `~/.ssh/config`; no full DSH installation is needed on the server.
 
 ## Install: copy, install, connect
