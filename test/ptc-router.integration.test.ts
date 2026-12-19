@@ -60,7 +60,16 @@ it('runs the unmodified official Node worker, remote file APIs and host binding 
   `, { bindings: [{ global: 'tools', functions: { echo: async (value: unknown) => value } }] });
   expect(result.error).toBeUndefined();
   expect(result.value).toEqual({ marker: 'REMOTE_MARKER', size: 180000, cwd: root, env: [] });
-  expect(result.logs).toContain('REMOTE_MARKER');
+  // 0.3 emits typed text/image fragments instead of 0.2's array of lines.
+  if ('output' in result) {
+    expect(result.output.map(part => {
+      expect(part.type).toBe('text');
+      return part.text;
+    }).join('')).toBe('REMOTE_MARKER\n');
+    expect(result.outputTruncated).not.toBe(true);
+  } else {
+    expect(result.logs).toContain('REMOTE_MARKER');
+  }
   expect(await readFile(join(root, 'written.txt'), 'utf8')).toBe('REMOTE_MARKER');
   expect(localSpawn).not.toHaveBeenCalled(); expect(localResolve).not.toHaveBeenCalled();
 }, 20_000);

@@ -2,6 +2,13 @@
 
 [中文快速开始](../README.md) · [English quick start](../README.en.md)
 
+## 找不到 SSH 入口 / Missing SSH controls
+
+- DSH 0.2：**设置 → 插件（或内置插件）→ SSH 连接**。DSH 0.3.0-rc.4：左侧 **插件 → SSH 连接**。这两个位置对应同一块面板，不需要另装官方 Host。
+- 0.14.0 发布包依赖旧设置页签。在 0.3.0-rc.4 上即使能安装，添加工作区时也可能只有本机目录。请保持原工作区数据，使用包含 0.3 适配的版本；安装后核实当前 profile 已启用插件、运行版本已更新。请勿靠放宽兼容检查或删除工作区解决。
+
+DSH 0.2: **Settings → Plugins (or Built-in plugins) → SSH connections**. DSH 0.3.0-rc.4: **Plugins → SSH connections** in the sidebar. The 0.14.0 archive needs the old settings tab and may install without showing the SSH picker on 0.3. Use a build with 0.3 support and verify the active profile and running version. Do not remove existing workspaces or bypass compatibility checks.
+
 ## 工作区重名 / Conflicting workspace names
 
 从 0.13.8 起，相同主机上的同名目录会先尝试添加父目录；仍重名时使用完整路径，例如 `/ · host` 和 `/root · host`。已成功采用的候选名称会保留，重复打开不自动缩短。只改变显示名称，不更改远端路径、工作区身份或会话。
@@ -24,11 +31,11 @@ English: the cache is limited to identical read-only probes in one workspace/env
 
 These settings are not in the 0.14.0 release. On older builds, pause writes to this host and let receipts expire (at least 10 minutes, depending on session retention). For an immediate reset, save work and pause transfers before disconnecting and reconnecting. Do not resubmit writes whose outcome is unknown.
 
-如果远端工具报 `E_RESOURCE_LIMIT: operation journal is full`，在 **设置 → 插件 → SSH 连接** 展开对应主机的“连接详情”，把 **Helper 操作日志上限** 调到所需值并保存。默认 4096，允许 1024–32768；增大容量会增加远端 helper 的内存占用。应用该值会断开并重连这个 SSH alias，影响所有共享此 helper 的会话、终端和转发。
+如果远端工具报 `E_RESOURCE_LIMIT: operation journal is full`，在 **SSH 连接** 面板展开对应主机的“连接详情”，把 **Helper 操作日志上限** 调到所需值并保存。默认 4096，允许 1024–32768；增大容量会增加远端 helper 的内存占用。应用该值会断开并重连这个 SSH alias，影响所有共享此 helper 的会话、终端和转发。
 
 保存后应同时看到“配置值”和握手后的“实际生效”相同。若实际生效值仍小于配置值（旧 helper 通常为 4096），说明远端 helper 尚未更新；升级插件并重新连接该主机。不要用“重试”代替“保存并重连”，重试会恢复旧 journal；也不要只等待而不停止同一 alias 上的其他写操作，因为共享 journal 会被其他会话继续填充。
 
-If the remote tool reports `E_RESOURCE_LIMIT: operation journal is full`, open **Settings → Plugins → SSH connections**, expand **Connection details** for that host, change **Helper operation journal limit**, and save. The default is 4096, with a hard range of 1024–32768. Higher values use more remote helper memory. Applying the value disconnects and reconnects that SSH alias for every session, terminal and forward sharing the helper. The effective value must match the configured value after handshake. An effective value below the configured value, usually 4096 for an old helper, means the remote helper is still old.
+If the remote tool reports `E_RESOURCE_LIMIT: operation journal is full`, open **SSH connections**, expand **Connection details** for that host, change **Helper operation journal limit**, and save. The default is 4096, with a hard range of 1024–32768. Higher values use more remote helper memory. Applying the value disconnects and reconnects that SSH alias for every session, terminal and forward sharing the helper. The effective value must match the configured value after handshake. An effective value below the configured value, usually 4096 for an old helper, means the remote helper is still old.
 
 ## 分支切换或远端搜索失败 / Branch switch or remote search fails
 
@@ -60,8 +67,11 @@ ssh devbox 'uname -s; command -v bwrap; bwrap --version; bwrap --help | grep -- 
 
 - 没有 `--bind-fd`：更新远端发行版的 bubblewrap，使其提供该能力。插件不会自动安装软件或放开权限。
 - 已有该参数：保留插件诊断中的失败阶段及退出码，检查远端 namespace / 挂载策略；简单的 `--ro-bind / / /bin/true` 成功并不能证明完整探测通过。
-- helper 通过 SSH 在远端运行，代码位于 `~/.local/share/dsh-remote-helper/releases/<sha256>/helper.py`；不在 `~/.dsh-workspace`。诊断里的 `hello.platform` 是远端 helper 的实际系统，不是 Desktop 所在系统。
+- 诊断里的 `assetPath` 是 DSH 所在机器上的安装源，看到 Mac 路径不表示命令在 Mac 上运行。helper 通过 SSH 在远端运行，代码位于 `~/.local/share/dsh-remote-helper/releases/<sha256>/helper.py`。开发版在已连接主机的“诊断”里显示握手报告的远端系统与架构（`remotePlatform`）；旧版没有这个字段。
+- 查看 `capabilities.process.sandbox`：`bwrap` 表示远端探测通过，`none` 表示本次探测没有可用的受限沙箱。这不是对每条命令的成功保证；注意区分 SSH 连通与具体命令是否获准。
 - 探测结果按 helper daemon 缓存。更新 bubblewrap 后，先保存工作、停止该连接的任务再断开；等旧 helper 的空闲保留期结束后重新连接，或使用含新 helper 哈希的插件版本。仅刷新页面不保证重做探测。不要清空其他任务的 helper 目录，也不要改成 full-access 来冒充修复。
+
+The diagnostics field `assetPath` is the installer source on the DSH host. A Mac path does not locate the running helper. Development builds show the connected helper's reported system and architecture (`remotePlatform`). In `capabilities.process.sandbox`, `bwrap` means the remote probe passed; `none` means no supported sandbox was available. Neither establishes that a particular command will succeed.
 
 English: the sandbox probe executes `--bind-fd`, PID namespaces and private `/tmp` mounts, not just a version check. Upstream 0.9.0 lacks FD binds; 0.10.0 introduces them and older distribution packages may backport them. Check the actual help output on the SSH host. If the option exists, investigate the reported probe exit/timeout and the host namespace/mount policy. The helper runs remotely under `~/.local/share/dsh-remote-helper`, not on the Mac or under `~/.dsh-workspace`. Probe results are cached for the daemon lifetime; after changing bwrap, stop this connection's work and let its disconnected daemon expire before reconnecting (or use a plugin with a new helper hash). A page refresh is not a fresh probe. Restricted execution stays fail-closed.
 
@@ -79,13 +89,13 @@ English: 0.13.4 adapts the official working-directory service so child initializ
 
 已核对 `dsh-better-sidebar 0.28.2` 的发布包：它接管 `files` 页签和代码文件的预览，但文件树与编辑器直接读取本机 `node:fs`，不经过 DSH 的 `workspaceFiles` / `fs` 服务。SSH 工作区的本机目录只是占位目录，不是远程文件的镜像，所以这种读取方式看不到远端内容。**当前不能宣称两个插件的文件管理功能完全兼容。**
 
-[0.32.1 的文件树](https://github.com/omdsh-dev/DSH-better-sidebar/blob/v0.32.1/src/fs-tree.ts#L169) 仍直接读取本机目录。
+[0.35.1 的请求分发](https://github.com/omdsh-dev/DSH-better-sidebar/blob/v0.35.1/src/host/routes/api-dispatch.ts#L165) 仍调用[本机目录读取](https://github.com/omdsh-dev/DSH-better-sidebar/blob/v0.35.1/src/host/fs/fs-tree.ts#L169)。这和 SSH 能否连上是两个不同的问题。
 
 临时处理：在 better-sidebar 自己的侧栏页签设置中，关闭 **“文件 / Files”** 项（内部标识 `editor`），保留其他页签。其公开实现会同时让出文件树和编辑器，恢复 DSH 自带的文件树、只读预览；这会影响该插件在本地工作区的文件管理功能，不只是 SSH 会话。请先保存它的编辑草稿，再改设置；不要直接编辑或覆盖整份插件配置。
 
 0.13.4 已让“远程工作台 → 快速打开”的预览明确选择官方 `text` 类型，防止被只支持本机路径的第三方编辑器抢走；显式“编辑”仍使用 SSH 编辑器。**这没有把 better-sidebar 的文件树改成远程文件树。** 在对方提供远程文件服务接口之前，不要用其文件页向 SSH 占位目录上传、重命名或删除文件来操作远端。
 
-English: better-sidebar 0.28.2 replaces the `files` page and code preview but reads Host files through `node:fs`, bypassing the DSH services routed over SSH. An SSH anchor is not a local mirror. Save drafts, then disable its **Files** tab (`editor`) in its own sidebar settings to return these surfaces to DSH; other tabs can stay enabled, but its local file-management features are also disabled. [better-sidebar 0.32.1 still uses its Host-side reader](https://github.com/omdsh-dev/DSH-better-sidebar/blob/v0.32.1/src/fs-tree.ts#L169). SSH Remote 0.13.4 explicitly selects the native `text` preview from remote quick-open, retaining the SSH editor for explicit edits. It does not provide a remote backend for the third-party file tree. Full coexistence remains open in #40.
+English: better-sidebar 0.28.2 replaces the `files` page and code preview but reads Host files through `node:fs`, bypassing the DSH services routed over SSH. An SSH anchor is not a local mirror. Save drafts, then disable its **Files** tab (`editor`) in its own sidebar settings to return these surfaces to DSH; other tabs can stay enabled, but its local file-management features are also disabled. [better-sidebar 0.35.1 still reads directories locally](https://github.com/omdsh-dev/DSH-better-sidebar/blob/v0.35.1/src/host/fs/fs-tree.ts#L169). SSH Remote 0.13.4 explicitly selects the native `text` preview from remote quick-open, retaining the SSH editor for explicit edits. It does not provide a remote backend for the third-party file tree. Full coexistence remains open in #40.
 
 ## 远程 run_code 与控制连接 / Remote PTC and control transport
 

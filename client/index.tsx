@@ -3,6 +3,7 @@ import { mountConnectionStatus } from './connection-status.js';
 import { installLocale, localized, t } from './locale.js';
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-remotes/client';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
+import type { SlotMap } from '@deepseek-ai/dsh-client-ui-slots';
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
@@ -24,6 +25,11 @@ import { SshRemotePanel } from './connection-settings.js';
 export { SshDirectoryFlow, SshRemotePanel };
 export const name = 'dsh-ssh-remote-client';
 export const inject = ['remote', 'locale'];
+
+// The two SDK generations declare different tabs. Slot injection waits for
+// the runtime owner; the component must type-check against either SDK.
+const pluginTabs = ['settings.plugins.tab', 'plugins.tab'] as const;
+type PluginTab = Extract<typeof pluginTabs[number], keyof SlotMap>;
 
 export async function apply(ctx: ClientContext) {
   const releases: Array<() => void | Promise<void>> = [];
@@ -55,6 +61,12 @@ export async function apply(ctx: ClientContext) {
         pickNative = adapter;
         return () => { if (pickNative === adapter) pickNative = undefined; };
       });
+      const settings = (pluginTabs as readonly PluginTab[]).map(name =>
+        scope.slots.inject(name, () => scope.slots.register({
+          name, id: 'ssh-remote', order: 20, label: () => t('SSH 连接'),
+          inject: () => ({ ssh: scope.remote.sshRemote, connectionStatus: scope.sshConnectionStatus }),
+        }, localized(SshRemotePanel))),
+      );
       const mountUi = (scope: ClientContext, directories: DirectoryService) => {
         const ssh = scope.remote.sshRemote;
         const flowInject = () => ({
@@ -82,40 +94,13 @@ export async function apply(ctx: ClientContext) {
             scope.workspaces.rename(workspaceId, title),
         });
 
-        return scope.slots.inject('settings.plugins.tab', () =>
-          scope.slots.inject('conversation.hero.workspace.directoryFlow', () =>
-            scope.slots.inject('sidebar.workspaces.directoryFlow', function* () {
-              yield scope.slots.register(
-                {
-                  name: 'settings.plugins.tab',
-                  id: 'ssh-remote',
-                  order: 20,
-                  label: () => t('SSH 连接'),
-                  inject: () => ({ ssh, connectionStatus: scope.sshConnectionStatus }),
-                },
-                localized(SshRemotePanel),
-              );
-              // The slot is `single`; a lower priority shadows the stock local-only
-              // occupant while this combined local/SSH flow is mounted.
-              yield scope.slots.register(
-                {
-                  name: 'conversation.hero.workspace.directoryFlow',
-                  priority: -100,
-                  inject: flowInject,
-                },
-                localized(SshDirectoryFlow),
-              );
-              yield scope.slots.register(
-                {
-                  name: 'sidebar.workspaces.directoryFlow',
-                  priority: -100,
-                  inject: flowInject,
-                },
-                localized(SshDirectoryFlow),
-              );
-            }),
-          ),
-        );
+        // Neither picker should depend on a settings page or on the other
+        // picker being present. Lower priority shadows the local-only flow.
+        const slots = ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow'] as const;
+        const flows = slots.map(name => scope.slots.inject(name, () =>
+          scope.slots.register({ name, priority: -100, inject: flowInject }, localized(SshDirectoryFlow)),
+        ));
+        return () => { for (const dispose of flows.reverse()) dispose(); };
       };
       // DSH 0.2.0 split directory UI operations into `ctx.uiWorkspace`
       // (UiWorkspace), separate from `ctx.workspaces` (IWorkspaces).
@@ -125,6 +110,7 @@ export async function apply(ctx: ClientContext) {
       ));
       return async () => {
         await directories.dispose();
+        for (const dispose of settings.reverse()) dispose();
         await nativePicker.dispose();
       };
     });

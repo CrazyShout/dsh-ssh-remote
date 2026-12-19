@@ -25,6 +25,8 @@ export interface HelperHostStatus {
 
 export interface HelperHostDiagnostics extends HelperHostStatus {
   alias: string;
+  /** From the connected helper's hello, never the local DSH host. */
+  remotePlatform?: { system: string; machine: string };
   helperSha256: string;
   lastConnectedAt: number;
   lastHealthAt: number;

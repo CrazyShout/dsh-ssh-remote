@@ -53,7 +53,9 @@ SSH 安装/直连命令以固定 Python 表达式解码 POSIX 脚本后 `exec`�
 
 ## 当前 DSH 上游边界
 
-当前版本面向 DSH `0.2.0-rc.2` 和 `0.2.1-rc.2`。取消的连接探测即使遇到 broken pipe，也会回收 daemon
+构建仍锁定 DSH `0.2.0-rc.2`。SSH 设置页等待运行时公开的 `settings.plugins.tab`（0.2）或 `plugins.tab`（0.3.0-rc.4）；新会话和侧栏的目录入口各自等待对应 slot，互不阻塞。0.3.0-rc.4 的 PTC 返回带类型的输出片段，0.2 使用日志数组；插件直接返回官方结果，不另造协议。
+
+取消的连接探测即使遇到 broken pipe，也会回收 daemon
 连接计数；握手阶段的连接级错误保留原始错误代码和提示。早期版本的 `dsh-settings` register API 和
 `ShellExecutor` 的 `run`/`start` 接口已分别被标准 Cordis `Config` 和单一
 `execute()` 方法取代，插件已随之适配。SSH 上传中断只会令本次连接失败。

@@ -15,7 +15,7 @@ For 0.11.0, keep v0.10.2 immutable. The helper changes to 0.11.0; pin the review
 
 For 0.11.1, preserve both tags and the existing helper hash. Run real fish login-shell regressions (CI requires fish instead of silently skipping them), remote skills through the public registry and helper, and the directory-picker interaction tests. The Windows job is targeted path/registry coverage, not a full Desktop/SSH acceptance claim.
 
-Keep the release build pinned to the oldest supported SDK. `node scripts/check-dsh-sdk.mjs 0.2.1-rc.2` installs the newer SDK into a temporary source copy and checks Host/Client types plus the full suite without changing the source lockfile. Package-install CI covers both DSH versions on macOS/Linux and Node 22/24. For an independent newer CLI use `--dsh /absolute/path/to/dsh --dsh-version 0.2.1-rc.2`; never upgrade the user's global CLI just to run acceptance. The v0.10.2 rollback package is validated on DSH 0.2.0-rc.2, not the newer prerelease.
+Keep the release build pinned to the oldest supported SDK. `node scripts/check-dsh-sdk.mjs 0.3.0-rc.4` checks Host/Client types and the full suite in a disposable copy. Package CI covers the 0.2 matrix on Node 22/24 and 0.3.0-rc.4 on a current Node 24 (at least 24.22.3), on macOS and Linux. Use `--dsh /absolute/path/to/dsh --dsh-version 0.3.0-rc.4` rather than upgrading the global CLI. The CI rollback fixture is v0.13.2. An archive boot check does not mount the client UI: open **SSH connections** and **Add workspace** separately on both SDK generations.
 
 ## Draft and publish
 

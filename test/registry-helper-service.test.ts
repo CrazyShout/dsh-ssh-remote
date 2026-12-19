@@ -75,6 +75,7 @@ describe('SshRemoteService helper lifecycle facade', () => {
       diagnostics: vi.fn(() => ({
         ...current,
         assetPath: '/plugin/helper.py',
+        hello: { platform: { system: 'Linux', machine: 'x86_64', home: '/private-home', shell: '/custom-shell' } },
         stderr: 'permission denied',
         lastConnectedAt: 10,
         lastHealthAt: 11,
@@ -93,8 +94,12 @@ describe('SshRemoteService helper lifecycle facade', () => {
       status: 'connected', version: '0.3.0', sessionId: 'session-1', error: '',
     });
     await expect(service.disconnectHost('gpu')).resolves.toMatchObject({ status: 'disconnected' });
+    expect(await service.diagnostics('gpu')).not.toHaveProperty('remotePlatform');
     await expect(service.retryHost('gpu')).resolves.toMatchObject({ status: 'connected' });
-    await expect(service.diagnostics('gpu')).resolves.toMatchObject({
+    const diagnostic = await service.diagnostics('gpu');
+    expect(diagnostic.remotePlatform).toEqual({ system: 'Linux', machine: 'x86_64' });
+    expect(diagnostic).not.toHaveProperty('hello');
+    expect(diagnostic).toMatchObject({
       alias: 'gpu', helperSha256: 'a'.repeat(64), stderr: 'permission denied', lastHealthAt: 11,
     });
     expect(helpers.client).toHaveBeenCalledWith('gpu', expect.any(AbortSignal));

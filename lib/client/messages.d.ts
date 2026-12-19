@@ -87,6 +87,11 @@ export declare const en: {
     readonly '\u00B7 \u6682\u505C\u4E03\u5929\u540E\u5230\u671F\uFF0C\u672C\u5730\u6682\u5B58\u6E05\u7406\u9700\u6388\u6743\u3002': " · Expires after seven paused days. Local staging cleanup needs permission.";
     readonly '\u00B7 \u6700\u5927': " · maximum ";
     readonly '\u00B7 \u8BCA\u65AD': " · Diagnostics";
+    readonly '\u8FDC\u7AEF\u7CFB\u7EDF\uFF1A{value1}': "Remote system: {value1}";
+    readonly '\u8FDC\u7AEF\u6C99\u7BB1\uFF1Abubblewrap': "Remote sandbox: bubblewrap";
+    readonly '\u8FDC\u7AEF\u6C99\u7BB1\uFF1A\u4E0D\u53EF\u7528': "Remote sandbox: unavailable";
+    readonly 原始诊断: "Raw diagnostics";
+    readonly 'assetPath \u662F DSH \u6240\u5728\u673A\u5668\u4E0A\u7684\u5B89\u88C5\u6E90\uFF0C\u4E0D\u662F\u8FDC\u7AEF\u6267\u884C\u8DEF\u5F84\u3002': "assetPath is the installation source on the DSH host, not the remote execution path.";
     readonly '\u2460 \u9009\u62E9': "1. Select ";
     readonly '\u2461 \u6838\u5BF9\u6E05\u5355 \u2462 \u786E\u8BA4\u5F00\u59CB': "  2. Review manifest  3. Confirm and start";
     readonly '\u25CF \u672A\u4FDD\u5B58': "● Unsaved";

@@ -62,12 +62,14 @@ describe('release and Git installation package contract', () => {
       .filter(([name]) => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'));
     expect(peers.length).toBeGreaterThan(0);
     for (const [name, range] of peers) {
-      expect(range, name).toBe('>=0.2.0-rc.2 <0.3.0 || >=0.2.1-rc.2 <0.3.0 || >=0.2.2-rc.1 <0.3.0');
+      expect(range, name).toBe('>=0.2.0-rc.2 <0.3.0 || >=0.2.1-rc.2 <0.3.0 || >=0.2.2-rc.1 <0.3.0 || 0.3.0-rc.4');
       expect(manifest.devDependencies[name], name).toBe(process.env.DSH_TEST_SDK_VERSION ?? '0.2.0-rc.2');
-      for (const version of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3']) {
+      for (const version of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.3.0-rc.4']) {
         expect(semver.satisfies(version, range as string), `${name}: ${version}`).toBe(true);
       }
       expect(semver.satisfies('0.1.7-rc.2', range as string), name).toBe(false);
+      expect(semver.satisfies('0.3.0-rc.3', range as string), name).toBe(false);
+      expect(semver.satisfies('0.3.0-rc.5', range as string), name).toBe(false);
       expect(semver.satisfies('0.3.0', range as string), name).toBe(false);
     }
   });

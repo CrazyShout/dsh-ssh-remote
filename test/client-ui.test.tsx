@@ -227,8 +227,44 @@ describe('rendered SSH settings', () => {
     expect(group('alpha').textContent).toContain('Install ripgrep');
   });
 
+  it('distinguishes the remote platform from the local installer and keeps per-host diagnostic snapshots separate', async () => {
+    const ssh = remote();
+    const pending = deferred();
+    ssh.diagnostics.mockImplementation(async alias => alias === 'alpha' ? pending.promise : ok({
+      ...status('degraded'), alias, assetPath: '/local/helper.py',
+      capabilities: { process: { sandbox: 'none' } },
+    }));
+    await render(SshRemotePanel, { ssh });
+    await click('诊断', group('alpha'));
+    await click('诊断', group('beta'));
+    await act(async () => pending.resolve(ok({
+      ...status('connected'), alias: 'alpha', assetPath: '/local/helper.py',
+      remotePlatform: { system: 'Linux', machine: 'x86_64' },
+      capabilities: { process: { sandbox: 'bwrap' } },
+    })));
+    expect(group('alpha').textContent).toContain('远端系统：Linux · x86_64');
+    expect(group('alpha').textContent).toContain('远端沙箱：bubblewrap');
+    expect(group('beta').textContent).toContain('远端沙箱：不可用');
+    expect(group('beta').textContent).not.toContain('x86_64');
+    const raw = group('alpha').querySelector('pre')!.closest('details')!;
+    expect(raw.open).toBe(false);
+    expect(raw.textContent).toContain('assetPath 是 DSH 所在机器上的安装源');
+    expect(raw.textContent).toContain('/local/helper.py');
+    await click('关闭', group('alpha'));
+    expect(group('alpha').querySelector('pre')).toBeNull();
+    expect(group('beta').querySelector('pre')).not.toBeNull();
+    await click('停止 / 断开', group('beta'));
+    expect(group('beta').querySelector('pre')).toBeNull();
+    expect(group('beta').textContent).not.toContain('远端沙箱');
+  });
+
   it('reads journal usage only for expanded hosts and does not reconnect unchanged limits', async () => {
     const ssh = remote();
+    // Even if a previous host reports its cached capabilities on disconnect,
+    // neither a late usage response nor cached search results are live.
+    ssh.disconnectHost.mockResolvedValue(ok(status('disconnected', {
+      version: 'old-version', environment: { search: { available: true, version: 'old-rg' } },
+    })));
     await render(SshRemotePanel, { ssh });
     await click('连接', group('alpha'));
     expect(ssh.journalSettings).not.toHaveBeenCalled();
@@ -243,12 +279,18 @@ describe('rendered SSH settings', () => {
     await click('连接', group('beta'));
     expect(ssh.journalSettings).not.toHaveBeenCalledWith('beta');
     const reads = ssh.journalSettings.mock.calls.length;
+    expect(group('alpha').textContent).toContain('当前占用：12 / 4096');
     await click('停止 / 断开', group('alpha'));
     expect(ssh.journalSettings).toHaveBeenCalledTimes(reads + 1);
+    expect(group('alpha').textContent).not.toMatch(/当前占用|实际生效|old-rg|old-version/u);
+    expect(group('alpha').textContent).toContain('配置值：4096');
   });
 
   it('shows live usage, rejects above the hard cap, and saves the cap explicitly', async () => {
     const ssh = remote();
+    const data = config(['alpha']);
+    data.hosts[0].helper = status('connected');
+    ssh.config.mockResolvedValue(ok(data));
     await render(SshRemotePanel, { ssh });
     const details = group('alpha').querySelector('details')!;
     await act(async () => {
@@ -332,6 +374,7 @@ describe('rendered SSH settings', () => {
   it('warns when an older helper ignores the configured journal limit', async () => {
     const ssh = remote();
     const data = config(['alpha']);
+    data.hosts[0].helper = status('connected');
     data.hosts[0].journal = { configuredMaxOperations: 8192 };
     ssh.config.mockResolvedValue(ok(data));
     ssh.journalSettings.mockResolvedValue(ok({

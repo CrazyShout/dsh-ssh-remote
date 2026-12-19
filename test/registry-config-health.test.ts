@@ -45,7 +45,8 @@ describe('SshRemoteService configuration during remote health failures', () => {
       status: vi.fn((alias: string) => statuses[alias]),
       client: vi.fn(),
     };
-    statuses.down = { ...statuses.down, state: 'reconnecting', attempt: 1, errorCode: 'SSH_NETWORK', retryable: true };
+    statuses.down = { ...statuses.down, state: 'reconnecting', attempt: 1, errorCode: 'SSH_NETWORK', retryable: true,
+      environment: { search: { available: true, version: 'obsolete' } } };
     statuses.healthy = { ...statuses.healthy, environment: { search: { available: true } } };
     const service = Object.create(SshRemoteService.prototype) as SshRemoteService;
     Object.defineProperties(service, {
@@ -61,9 +62,11 @@ describe('SshRemoteService configuration during remote health failures', () => {
     expect(result.hosts.map(host => host.alias)).toEqual(['down', 'healthy']);
     expect(result.hosts[0]).toMatchObject({
       alias: 'down', host: 'down.example', port: 2222, user: 'alice',
-      helper: { status: 'reconnecting', errorCode: 'SSH_NETWORK', retryable: true },
+      helper: { status: 'reconnecting', errorCode: 'SSH_NETWORK', retryable: true, version: '' },
       journal: { configuredMaxOperations: 8192 },
     });
+    expect(result.hosts[0].helper.capabilities).toEqual({});
+    expect(result.hosts[0].helper.environment).toBeUndefined();
     expect(result.hosts[1]).toMatchObject({
       alias: 'healthy', host: 'healthy.example', port: 22, user: 'bob',
       helper: { status: 'connected', environment: { search: { available: true } } },

@@ -30,6 +30,24 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe('client lifecycle', () => {
+  it('round-trips live diagnostics on both codecs and accepts older hosts without a platform', () => {
+    const previous = {
+      alias: 'gpu', status: 'connected', version: '0.13.6', sessionId: 'session',
+      capabilities: {}, error: '', helperSha256: 'a'.repeat(64), lastConnectedAt: 1,
+      lastHealthAt: 2, nextRetryAt: 0, stderr: '', assetPath: '/local/helper.py',
+    };
+    const live = { ...previous, remotePlatform: { system: 'Linux', machine: 'x86_64' } };
+    for (const descriptor of [
+      TYPERT.invocations.find(entry => entry.method === 'diagnostics'),
+      (TYPERT_REMOTE as any).descriptors.find((entry: { method: string }) => entry.method === 'diagnostics'),
+    ]) {
+      const codec = descriptor.result.create();
+      expect(codec.parse(previous)).toEqual(previous);
+      expect(codec.parse(live)).toEqual(live);
+      expect(() => codec.parse({ ...previous, remotePlatform: { system: 'Linux', machine: 42 } })).toThrow();
+    }
+  });
+
   it('ships helper lifecycle methods from the source-owned Remote descriptor', () => {
     const methods = (TYPERT_REMOTE as any).descriptors.map((entry: { method: string }) => entry.method);
     expect(methods).toEqual(expect.arrayContaining([
@@ -66,7 +84,19 @@ describe('client lifecycle', () => {
     }
   });
 
-  it.each([true, false, 'desktop'] as const)('mounts and disposes directory services with optional cancellable picker: %s', async (mode) => {
+  it.each([
+    [true, 'settings.plugins.tab', 'both'],
+    [false, 'settings.plugins.tab', 'both'],
+    ['desktop', 'settings.plugins.tab', 'both'],
+    [true, 'plugins.tab', 'both'],
+    [false, null, 'both'],
+    ['desktop', 'plugins.tab', 'sidebar'],
+    [true, null, 'hero'],
+  ] as const)('mounts and disposes independent pickers (%s), plugin tab (%s), workspace surfaces (%s)', async (mode, tab, surfaces) => {
+    const flows = [
+      ...(surfaces === 'sidebar' ? [] : ['conversation.hero.workspace.directoryFlow']),
+      ...(surfaces === 'hero' ? [] : ['sidebar.workspaces.directoryFlow']),
+    ];
     const nativeAvailable = mode !== false;
     const desktopPicker = mode === 'desktop' ? { pick: vi.fn(async () => '/desktop-local') } : undefined;
     if (desktopPicker) vi.stubGlobal('__DSH_DIRECTORY_PICKER__', desktopPicker);
@@ -96,7 +126,9 @@ describe('client lifecycle', () => {
         rename: vi.fn(),
       },
       slots: {
-        inject: vi.fn((_name: string, callback: () => unknown) => {
+        inject: vi.fn((name: string, callback: () => unknown) => {
+          if (name.endsWith('.tab') && name !== tab) return () => {};
+          if (name.endsWith('.directoryFlow') && !flows.includes(name)) return () => {};
           const value = callback();
           if (value && typeof value === 'object' && Symbol.iterator in value) {
             const disposers = [...value as Iterable<() => void>];
@@ -144,10 +176,9 @@ describe('client lifecycle', () => {
       'inject:remote.sshRemote,connection',
       'inject:remote.sshRemote,slots,workspaces,sshConnectionStatus',
       'inject:remote.directoryPicker',
+      ...(tab ? ['register:ssh-remote'] : []),
       'inject:uiWorkspace',
-      'register:ssh-remote',
-      'register:conversation.hero.workspace.directoryFlow',
-      'register:sidebar.workspaces.directoryFlow',
+      ...flows.map(name => 'register:' + name),
       'inject:remote.sshRemote,slots,sidebarRight,sidebarRightTabs,sessions,sshConnectionStatus',
       'inject:slots,locale,remote.workspaceFiles',
       'inject:remote.sshRemoteEditor,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
@@ -159,7 +190,9 @@ describe('client lifecycle', () => {
       'inject:remote.sshRemoteUpdates,remote.pluginManager,slots,pluginNavigation',
     ]);
 
-    const flow = (childScope.slots.register.mock.calls[2][0] as any).inject();
+    const entries = childScope.slots.register.mock.calls.map(([options]) => options);
+    expect(entries.filter(entry => entry.id === 'ssh-remote').map(entry => entry.name)).toEqual(tab ? [tab] : []);
+    const flow = (entries.find(entry => entry.name === flows[0]) as any).inject();
     const controller = new AbortController();
     await expect(flow.pickLocal(controller.signal)).resolves.toBe(desktopPicker ? '/desktop-local' : nativeAvailable ? '/native-local' : '/local');
     await flow.listLocal('/local');
@@ -180,10 +213,9 @@ describe('client lifecycle', () => {
       'inject:remote.sshRemote,connection',
       'inject:remote.sshRemote,slots,workspaces,sshConnectionStatus',
       'inject:remote.directoryPicker',
+      ...(tab ? ['register:ssh-remote'] : []),
       'inject:uiWorkspace',
-      'register:ssh-remote',
-      'register:conversation.hero.workspace.directoryFlow',
-      'register:sidebar.workspaces.directoryFlow',
+      ...flows.map(name => 'register:' + name),
       'inject:remote.sshRemote,slots,sidebarRight,sidebarRightTabs,sessions,sshConnectionStatus',
       'inject:slots,locale,remote.workspaceFiles',
       'inject:remote.sshRemoteEditor,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
@@ -193,9 +225,8 @@ describe('client lifecycle', () => {
       'inject:remote.sshRemoteTransfers,slots,sidebarRight,sidebarRightTabs',
       'inject:remote.sshRemoteTerminalState,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
       'inject:remote.sshRemoteUpdates,remote.pluginManager,slots,pluginNavigation',
-      'dispose:sidebar.workspaces.directoryFlow',
-      'dispose:conversation.hero.workspace.directoryFlow',
-      'dispose:ssh-remote',
+      ...[...flows].reverse().map(name => 'dispose:' + name),
+      ...(tab ? ['dispose:ssh-remote'] : []),
       'remote:dispose',
       'dispose:dsh-ssh-remote.branch-switch',
     ]);
