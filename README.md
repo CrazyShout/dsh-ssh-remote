@@ -89,7 +89,9 @@ Host devbox
 ssh -o BatchMode=yes devbox true
 ~~~
 
-随后按上面的三步安装连接，在原生终端运行 `pwd` 验证远端目录，无需发送模型消息。首次连接会部署匹配的 Python helper；主机诊断位于 **设置 → 插件 → SSH 连接**。展开主机的“连接详情”可设置 Helper 操作日志上限，默认 4096，仅接受 1024–32768 的整数；应用会重连该主机并影响所有共享此 helper 的会话。自定义 `Port`、`IdentityFile`、`ProxyJump` 仍写在 OpenSSH 配置中，不必在插件里重复填写。
+随后按上面的三步安装连接，在原生终端运行 `pwd` 验证远端目录，无需发送模型消息。首次连接会部署匹配的 Python helper；主机诊断位于 **设置 → 插件 → SSH 连接**。自定义 `Port`、`IdentityFile`、`ProxyJump` 仍写在 OpenSSH 配置中，不必在插件里重复填写。
+
+开发版（不含已发布的 0.14.0）：遇到 [操作日志已满](docs/TROUBLESHOOTING.md) 时，可在主机的“连接详情”调整容量。通常无需修改；保存会重连该主机。
 
 ## 环境与边界
 
