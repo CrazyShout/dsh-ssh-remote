@@ -1,13 +1,13 @@
 # Changelog / 更新记录
 
-## Unreleased
+## 0.15.0
 
 - #47：诊断跟随各自主机，显示握手报告的远端系统、架构和沙箱状态。原始诊断可展开，标明本机安装源的含义。
 - English: show per-host diagnostics with the remote system, architecture and sandbox, and label the local installation path in expandable details.
 - 适配 DSH 0.3.0-rc.4 的 **插件 → SSH 连接**。两个“添加工作区”入口与设置页分别注册，缺少其中一项不再阻止其余入口加载。保留旧版 DSH 的设置页签。
 - English: support DSH 0.3.0-rc.4's **Plugins → SSH connections** tab and the 0.2 settings tab. Register the sidebar and new-session pickers independently of each other and of plugin settings.
 
-- SSH 连接设置的“连接详情”新增按主机配置的 Helper 操作日志上限，默认 4096，仅接受 1024–32768 的整数。面板显示配置值、握手后的实际值和当前占用；保存后只重连该主机。
+- 感谢 @weijie-5 的 #55。SSH 连接设置的“连接详情”新增按主机配置的 Helper 操作日志上限，默认 4096，仅接受 1024–32768 的整数。面板显示配置值、握手后的实际值和当前占用；保存后只重连该主机。
 - helper 0.13.6 通过 initialize 接收 maxOperations，并在 health/status 返回当前 journal 用量。旧 helper 会继续报告旧默认值 4096，面板明确提示配置未生效。
 - 按完成顺序清理过期记录，不再每次写入都遍历整份日志。失败后的同 ID 重试继续串行；停止连接无需等待握手或用量查询。只对展开的主机读取用量，配置未变且已生效时不再重连。
 - English: expire receipts in completion order, keep same-ID retries serialized across failures, and allow stop during a handshake or usage read. Read usage only for expanded hosts and avoid reconnecting for unchanged limits.
