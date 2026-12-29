@@ -10,7 +10,7 @@ declare module '@deepseek-ai/cordis' {
 }
 /** One Cordis-scoped observer; settings and conversation surfaces share it. */
 export function mountConnectionStatus(ctx: Context) {
-    const fiber = ctx.inject(['remote.sshRemote', 'connection'], scope => {
+    const fiber = ctx.inject(['remote:sshRemote', 'connection'], scope => {
         const connection = (scope as Context & {
             connection: ConnectionHandle;
         }).connection;

@@ -25,7 +25,7 @@ export function formatTerminalContext(value: TerminalContext): string {
     return new TextDecoder().decode(bytes.subarray(0, limit)) + (value.truncated || bytes.length > limit ? `\n${t('[上下文已截断]')}` : '');
 }
 export function mountTerminalState(ctx: Context, workbench: Workbench): () => Promise<void> {
-    const fiber = ctx.inject(['remote.sshRemoteTerminalState', 'remote.sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject(['remote:sshRemoteTerminalState', 'remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         const remote = scope.remote.sshRemoteTerminalState;
         if (typeof remote?.list !== 'function')
             return () => { };

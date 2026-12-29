@@ -5,6 +5,7 @@ import { Context } from '@deepseek-ai/cordis';
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { WorkspaceFileScope } from '@deepseek-ai/dsh-api-workspace-files';
 import type { RemotePathResolver } from './runtime-router.js';
+import { remoteRootUriOf } from './ssh-scope.js';
 import { parseSshUri } from './types.js';
 import { hasConcreteSshAlias } from './ssh-config.js';
 import { bounded, validateForwardSpec, type ForwardProbe } from './port-forward-transport.js';
@@ -33,8 +34,8 @@ export class PortForwardManager {
   private readonly now: () => number;
   constructor(private readonly resolve: RemotePathResolver, private readonly options: Options = {}) { this.now = options.now ?? Date.now; }
   private identity(scope: WorkspaceFileScope) {
-    if (!scope?.sessionId || !scope.workspaceRoot) throw new Error('需要有效会话。');
-    const uri = this.resolve(scope.workspaceRoot);
+    if (!scope?.sessionId) throw new Error('需要有效会话。');
+    const uri = remoteRootUriOf(scope, this.resolve);
     if (!uri) throw new Error('端口转发只支持已注册的 SSH 工作区。');
     const alias = parseSshUri(uri).host;
     return { owner: uri, alias };

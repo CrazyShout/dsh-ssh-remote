@@ -46,12 +46,12 @@ export async function apply(ctx: ClientContext) {
     const workbench = new Workbench();
     releases.push(await ctx.remote.$mount(TYPERT_REMOTE));
     releases.push(mountConnectionStatus(ctx));
-    const ui = ctx.inject(['remote.sshRemote', 'slots', 'workspaces', 'sshConnectionStatus'], (scope) => {
+    const ui = ctx.inject(['remote:sshRemote', 'slots', 'workspaces', 'sshConnectionStatus'], (scope) => {
       // The official Remote supports cancellation; UiWorkspace's convenience
       // method currently drops that signal. Keep its fallback for compositions
       // without this optional namespace, without blocking the rest of the UI.
       let pickNative: ((signal?: AbortSignal) => Promise<string | null>) | undefined;
-      const nativePicker = scope.inject(['remote.directoryPicker'], next => {
+      const nativePicker = scope.inject(['remote:directoryPicker'], next => {
         const picker = next.remote.directoryPicker;
         const adapter = async (signal?: AbortSignal) => {
           const result = await picker.pick(signal);
@@ -96,7 +96,15 @@ export async function apply(ctx: ClientContext) {
 
         // Neither picker should depend on a settings page or on the other
         // picker being present. Lower priority shadows the local-only flow.
-        const slots = ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow'] as const;
+        // DSH 0.4 added the `workspace.picker` and Edit workspace dialog holes;
+        // older SDK typings do not declare them, and a slot injection without a
+        // declaration simply waits until the runtime owner declares it.
+        const slots = [
+          'conversation.hero.workspace.directoryFlow',
+          'sidebar.workspaces.directoryFlow',
+          'workspace.picker.directoryFlow',
+          'workspace.dialogs.directoryFlow',
+        ] as unknown as readonly ('conversation.hero.workspace.directoryFlow' | 'sidebar.workspaces.directoryFlow')[];
         const flows = slots.map(name => scope.slots.inject(name, () =>
           scope.slots.register({ name, priority: -100, inject: flowInject }, localized(SshDirectoryFlow)),
         ));

@@ -6,6 +6,7 @@ import type { WorkspaceFileScope } from '@deepseek-ai/dsh-api-workspace-files';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { RemotePathResolver } from './runtime-router.js';
 import type { RemoteUserTerminal } from './user-pty.js';
+import { remoteRootUriOf } from './ssh-scope.js';
 import { parseSshUri } from './types.js';
 import type { ShellSnapshot, TerminalContext, TerminalObservation } from '../shared/terminal-state.js';
 
@@ -66,7 +67,7 @@ export class TerminalStateManager {
     entry.last = snapshot; entry.stale = false; entry.error = ''; entry.observedAt = Date.now();
   }
   private authorize(scope: WorkspaceFileScope) {
-    const root = this.resolve(scope.workspaceRoot);
+    const root = remoteRootUriOf(scope, this.resolve);
     if (!root || !scope.sessionId || !this.controller || this.disposed) throw new Error('终端状态需要有效的 SSH 会话及官方终端服务。');
     return { root, alias: parseSshUri(root).host, controller: this.controller };
   }

@@ -46,7 +46,7 @@ type NativePanelProps = PropsRuntime<'conversation.session.header.utilities'> & 
 type BlankNativePanelProps = PropsRuntime<'conversation.input.dock'> & NativePanelInjected;
 /** Additive optional integration: no sidebar/conversation composition is required at boot. */
 export function mountNativePanels(ctx: Context, workbench: Workbench): () => Promise<void> {
-    const fiber = ctx.inject(['remote.sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'sshConnectionStatus'], scope => {
+    const fiber = ctx.inject(['remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'sshConnectionStatus'], scope => {
         const ssh = scope.remote.sshRemote as WorkspaceInfoRemote;
         // Older plugin backends can still serve settings and directory picking.
         if (typeof ssh.workspaceInfo !== 'function')

@@ -19,10 +19,14 @@ type PreviewProps = DocumentPreviewProps & PropsLocale<'sshRemoteMarkdown'> & { 
 
 /** Keep the built-in document owner, metadata and Markdown primitive; replace only its unsafe image transport. */
 export function mountSessionMarkdownImages(ctx: Context): () => Promise<void> {
-  const fiber = ctx.inject(['slots', 'locale', 'remote.workspaceFiles'], scope => {
+  const fiber = ctx.inject(['slots', 'locale', 'remote:workspaceFiles'], scope => {
     if (typeof scope.remote.workspaceFiles?.readBytes !== 'function') return () => {};
+    // DSH 0.4 takes a `{ path, hostId? }` location instead of a bare path string.
+    const readBytesCompat = scope.remote.workspaceFiles.readBytes as unknown as (
+      sessionId: SessionId, location: { path: string }, options: unknown, signal: AbortSignal,
+    ) => Promise<never>;
     const readImageBytes: ReadImageBytes = (sessionId, path, options, signal) =>
-      scope.remote.workspaceFiles.readBytes(sessionId as SessionId, path, options, signal);
+      readBytesCompat(sessionId as SessionId, { path }, options, signal);
     const dictionary = scope.locale.register('sshRemoteMarkdown', { en, zh });
     try {
       const slot = scope.slots.inject('sidebar.right.tab.document', () => scope.slots.register({

@@ -16,7 +16,7 @@ import type { EditorBridge } from './file-search-types.js';
 const KIND = 'ssh-editor';
 const ID = 'dsh-ssh-remote.editor';
 export function mountRemoteEditor(ctx: Context, bridge?: EditorBridge): () => Promise<void> {
-    const fiber = ctx.inject(['remote.sshRemoteEditor', 'remote.sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject(['remote:sshRemoteEditor', 'remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         if (!scope.sidebarRightTabs || !scope.sidebarRight || typeof scope.remote.sshRemoteEditor?.read !== 'function')
             return () => { };
         const buffers = new Map<string, EditorModel>();

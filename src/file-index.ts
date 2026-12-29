@@ -8,6 +8,7 @@ import type { WorkspaceFileScope } from '@deepseek-ai/dsh-api-workspace-files';
 import type { RemoteHelperProvider } from './helper-fs.js';
 import type { RemoteHelperClient, RemoteHelperSessionCallOptions } from './helper/rpc-client.js';
 import type { RemotePathResolver } from './runtime-router.js';
+import { remoteRootUriOf } from './ssh-scope.js';
 import { parseSshUri } from './types.js';
 
 export interface FileIndexStatus {
@@ -58,8 +59,8 @@ export class RemoteFileIndex {
     private readonly now = Date.now) {}
 
   root(scope: WorkspaceFileScope): string {
-    if (!scope?.sessionId || !scope.workspaceRoot) throw new Error('需要有效会话。');
-    const root = this.resolve(scope.workspaceRoot);
+    if (!scope?.sessionId) throw new Error('需要有效会话。');
+    const root = remoteRootUriOf(scope, this.resolve);
     if (root === undefined) throw new Error('文件索引只支持已注册的 SSH 工作区。');
     const uri = parseSshUri(root);
     if (uri.path !== posix.normalize(uri.path)) throw new Error('远程工作区不是规范路径。');

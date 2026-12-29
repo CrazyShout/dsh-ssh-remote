@@ -27,7 +27,7 @@ export function safePreviewPath(path: string): string {
     return path;
 }
 export function mountQuickOpen(ctx: Context, editor: EditorBridge, workbench: Workbench): () => Promise<void> {
-    const fiber = ctx.inject(['remote.sshRemoteFiles', 'remote.sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject(['remote:sshRemoteFiles', 'remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         if (!scope.sidebarRightTabs || typeof scope.remote.sshRemoteFiles?.query !== 'function')
             return () => { };
         // Cordis may return a fresh service face on each read. Keep one per fiber
@@ -93,7 +93,7 @@ export function mountQuickOpen(ctx: Context, editor: EditorBridge, workbench: Wo
             body();
         };
     });
-    const statusFiber = ctx.inject(['remote.sshRemoteFiles', 'remote.sshRemote', 'slots', 'sessions', 'inputTriggers'], scope => {
+    const statusFiber = ctx.inject(['remote:sshRemoteFiles', 'remote:sshRemote', 'slots', 'sessions', 'inputTriggers'], scope => {
         if (typeof scope.remote.sshRemoteFiles?.status !== 'function')
             return () => { };
         return scope.slots.inject('conversation.input.dock', () => scope.slots.register({

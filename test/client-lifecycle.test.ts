@@ -96,6 +96,8 @@ describe('client lifecycle', () => {
     const flows = [
       ...(surfaces === 'sidebar' ? [] : ['conversation.hero.workspace.directoryFlow']),
       ...(surfaces === 'hero' ? [] : ['sidebar.workspaces.directoryFlow']),
+      'workspace.picker.directoryFlow',
+      'workspace.dialogs.directoryFlow',
     ];
     const nativeAvailable = mode !== false;
     const desktopPicker = mode === 'desktop' ? { pick: vi.fn(async () => '/desktop-local') } : undefined;
@@ -146,7 +148,7 @@ describe('client lifecycle', () => {
 
     const inject = vi.fn((deps: string[], callback: (scope: any) => unknown) => {
       events.push(`inject:${deps.join(',')}`);
-      const dispose = (deps.includes('remote.directoryPicker') && !nativeAvailable ? () => {} : callback({
+    const dispose = (deps.includes('remote:directoryPicker') && !nativeAvailable ? () => {} : callback({
         ...childScope, inject,
         ...(deps.includes('uiWorkspace') ? { uiWorkspace: directoryService } : {}),
       })) as () => void;
@@ -170,24 +172,24 @@ describe('client lifecycle', () => {
     const dispose = await apply(ctx as never);
 
     expect(events).toEqual([
-      'inject:remote.forgePanel,remote.sshRemote,sshConnectionStatus,slots,locale',
+      'inject:remote:forgePanel,remote:sshRemote,sshConnectionStatus,slots,locale',
       'register:dsh-ssh-remote.branch-switch',
       'remote:mount',
-      'inject:remote.sshRemote,connection',
-      'inject:remote.sshRemote,slots,workspaces,sshConnectionStatus',
-      'inject:remote.directoryPicker',
+      'inject:remote:sshRemote,connection',
+      'inject:remote:sshRemote,slots,workspaces,sshConnectionStatus',
+      'inject:remote:directoryPicker',
       ...(tab ? ['register:ssh-remote'] : []),
       'inject:uiWorkspace',
       ...flows.map(name => 'register:' + name),
-      'inject:remote.sshRemote,slots,sidebarRight,sidebarRightTabs,sessions,sshConnectionStatus',
-      'inject:slots,locale,remote.workspaceFiles',
-      'inject:remote.sshRemoteEditor,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteFiles,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteFiles,remote.sshRemote,slots,sessions,inputTriggers',
-      'inject:remote.sshRemotePorts,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteTransfers,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteTerminalState,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteUpdates,remote.pluginManager,slots,pluginNavigation',
+      'inject:remote:sshRemote,slots,sidebarRight,sidebarRightTabs,sessions,sshConnectionStatus',
+      'inject:slots,locale,remote:workspaceFiles',
+      'inject:remote:sshRemoteEditor,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteFiles,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteFiles,remote:sshRemote,slots,sessions,inputTriggers',
+      'inject:remote:sshRemotePorts,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteTransfers,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteTerminalState,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteUpdates,remote:pluginManager,slots,pluginNavigation',
     ]);
 
     const entries = childScope.slots.register.mock.calls.map(([options]) => options);
@@ -207,24 +209,24 @@ describe('client lifecycle', () => {
     await dispose?.();
 
     expect(events).toEqual([
-      'inject:remote.forgePanel,remote.sshRemote,sshConnectionStatus,slots,locale',
+      'inject:remote:forgePanel,remote:sshRemote,sshConnectionStatus,slots,locale',
       'register:dsh-ssh-remote.branch-switch',
       'remote:mount',
-      'inject:remote.sshRemote,connection',
-      'inject:remote.sshRemote,slots,workspaces,sshConnectionStatus',
-      'inject:remote.directoryPicker',
+      'inject:remote:sshRemote,connection',
+      'inject:remote:sshRemote,slots,workspaces,sshConnectionStatus',
+      'inject:remote:directoryPicker',
       ...(tab ? ['register:ssh-remote'] : []),
       'inject:uiWorkspace',
       ...flows.map(name => 'register:' + name),
-      'inject:remote.sshRemote,slots,sidebarRight,sidebarRightTabs,sessions,sshConnectionStatus',
-      'inject:slots,locale,remote.workspaceFiles',
-      'inject:remote.sshRemoteEditor,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteFiles,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteFiles,remote.sshRemote,slots,sessions,inputTriggers',
-      'inject:remote.sshRemotePorts,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteTransfers,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteTerminalState,remote.sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote.sshRemoteUpdates,remote.pluginManager,slots,pluginNavigation',
+      'inject:remote:sshRemote,slots,sidebarRight,sidebarRightTabs,sessions,sshConnectionStatus',
+      'inject:slots,locale,remote:workspaceFiles',
+      'inject:remote:sshRemoteEditor,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteFiles,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteFiles,remote:sshRemote,slots,sessions,inputTriggers',
+      'inject:remote:sshRemotePorts,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteTransfers,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteTerminalState,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
+      'inject:remote:sshRemoteUpdates,remote:pluginManager,slots,pluginNavigation',
       ...[...flows].reverse().map(name => 'dispose:' + name),
       ...(tab ? ['dispose:ssh-remote'] : []),
       'remote:dispose',
@@ -249,7 +251,7 @@ describe('client lifecycle', () => {
     };
     const ctx = {
       inject: vi.fn((dependencies, callback) => {
-        expect(dependencies).toEqual(['remote.sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'sshConnectionStatus']);
+    expect(dependencies).toEqual(['remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'sshConnectionStatus']);
         return { dispose: callback(scope) };
       }),
     };

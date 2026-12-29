@@ -11,7 +11,7 @@ import { PortForwardModel, browserIsOnHost, forwardUrl } from './port-forward-mo
 import './port-forward-schema.js';
 const ID = 'dsh-ssh-remote.ports';
 export function mountPortForwards(ctx: Context, workbench: Workbench): () => Promise<void> {
-    const fiber = ctx.inject(['remote.sshRemotePorts', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject(['remote:sshRemotePorts', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         if (!scope.sidebarRightTabs || typeof scope.remote.sshRemotePorts?.list !== 'function')
             return () => { };
         const remote = scope.remote.sshRemotePorts;

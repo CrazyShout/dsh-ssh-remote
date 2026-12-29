@@ -142,7 +142,7 @@ export function UpdateNotice({ updates, openUpdates }: Injected) {
 }
 /** Add controls to the existing official detail page; no replacement plugin manager or private store imports. */
 export function mountPluginUpdates(ctx: Context) {
-    const fiber = ctx.inject(['remote.sshRemoteUpdates', 'remote.pluginManager', 'slots', 'pluginNavigation'], scope => {
+    const fiber = ctx.inject(['remote:sshRemoteUpdates', 'remote:pluginManager', 'slots', 'pluginNavigation'], scope => {
         if (!scope.remote.sshRemoteUpdates || !scope.remote.pluginManager)
             return () => { };
         const updates = new UpdateStore(scope.remote.sshRemoteUpdates, scope.remote.pluginManager, browserStorage('localStorage'), browserStorage('sessionStorage'));

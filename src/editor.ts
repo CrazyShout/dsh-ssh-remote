@@ -6,6 +6,7 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import type { WorkspaceFileScope } from '@deepseek-ai/dsh-api-workspace-files';
 import { HelperRemoteFileSystem, type RemoteHelperProvider } from './helper-fs.js';
 import type { RemotePathResolver } from './runtime-router.js';
+import { workspaceRootOf } from './ssh-scope.js';
 import { formatSshUri, parseSshUri } from './types.js';
 
 export const EDITOR_MAX_BYTES = 256 * 1024;
@@ -85,6 +86,7 @@ export class SshRemoteEditor extends TypertRemoteService {
   @Remote
   async save(scope: WorkspaceFileScope, request: EditorSave): Promise<EditorSaveResult> {
     const identity = this.identity(scope, request.path, request.rootUri);
+    const localRoot = workspaceRootOf(scope, this.resolvePath) ?? scope.workspaceRoot;
     if (!/^v1:/u.test(request.version)) throw refusal('version', '需要重新完整读取文件后才能保存。');
     if (!/^[a-zA-Z0-9-]{16,80}$/u.test(request.operationId)) throw refusal('request', '保存请求标识无效。');
     const bytes = encodeEditorText(request);
@@ -118,7 +120,7 @@ export class SshRemoteEditor extends TypertRemoteService {
       const target = await this.fs.resolve(identity.uri);
       if (String(target.targetKey) !== identity.uri) throw refusal('path', '保存目标已改变，请重新打开。');
       const version = await this.fs.replaceSnapshot(target, bytes, FsVersion(request.version),
-        { mode: 'workspace-write', workspaceRoot: scope.workspaceRoot });
+        { mode: 'workspace-write', workspaceRoot: localRoot });
       receipt.result = { state: 'saved', version: String(version) };
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -130,7 +132,7 @@ export class SshRemoteEditor extends TypertRemoteService {
           : { state: 'unknown', message: `保存结果待确认：${message}` };
     } finally {
       receipt.completedAt = Date.now();
-      if (receipt.result.state === 'saved' || receipt.result.state === 'unknown') this.invalidate?.(scope.workspaceRoot);
+      if (receipt.result.state === 'saved' || receipt.result.state === 'unknown') this.invalidate?.(localRoot);
     }
     return receipt.result;
   }
@@ -152,8 +154,9 @@ export class SshRemoteEditor extends TypertRemoteService {
   }
 
   private identity(scope: WorkspaceFileScope, path: string, expectedRoot?: string) {
-    if (!scope?.sessionId || !scope.workspaceRoot) throw refusal('session', '需要有效会话。');
-    const rootUri = this.resolvePath(scope.workspaceRoot);
+    const localRoot = workspaceRootOf(scope, this.resolvePath);
+    if (!scope?.sessionId || localRoot === undefined) throw refusal('session', '需要有效会话。');
+    const rootUri = this.resolvePath(localRoot);
     if (rootUri === undefined) throw refusal('local', '远程编辑器只支持已注册的 SSH 工作区。');
     if (expectedRoot !== undefined && expectedRoot !== rootUri) throw refusal('session', '工作区身份已改变，未保存。');
     if (!path || path.length > 4096 || path.includes('\0') || path.split('/').includes('..')) throw refusal('path', '文件路径无效或包含上级跳转。');
