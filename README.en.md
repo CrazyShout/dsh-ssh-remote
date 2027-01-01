@@ -6,6 +6,8 @@
 
 Open an SSH workspace inside DeepSeek Harness. Browse files and run commands in its native panels, with remote editing, `@` references, port forwarding and file transfers. Reuse `~/.ssh/config`; no full DSH installation is needed on the server.
 
+> **Using DSH 0.4?** The 0.15.0 download below does not include 0.4 support. See the [unreleased changes](CHANGELOG.md) for rc.1 / rc.2 and wait for a compatible release before installing.
+
 ## Install: copy, install, connect
 
 Already have working **DSH** and an **SSH alias**? Start here. Desktop includes its runtime; you do not need to install Node separately.

@@ -22,6 +22,10 @@ jobs:
         include:
           - { os: ubuntu-latest, node: 24, dsh: '0.3.0-rc.4' }
           - { os: macos-15, node: 24, dsh: '0.3.0-rc.4' }
+          - { os: ubuntu-latest, node: 24, dsh: '0.4.0-rc.1' }
+          - { os: macos-15, node: 24, dsh: '0.4.0-rc.1' }
+          - { os: ubuntu-latest, node: 24, dsh: '0.4.0-rc.2' }
+          - { os: macos-15, node: 24, dsh: '0.4.0-rc.2' }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,13 +42,19 @@ jobs:
       - name: Pack committed runtime and the verified rollback version
         run: |
           npm run release:pack -- --out "$RUNNER_TEMP/candidate"
+          # 0.4 refuses v0.13.2. Never grant an installer exemption in CI.
+          if [[ '${{ matrix.dsh }}' == 0.4.* ]]; then exit 0; fi
           mkdir "$RUNNER_TEMP/rollback-source" "$RUNNER_TEMP/rollback-package"
           git archive v0.13.2 | tar -x -C "$RUNNER_TEMP/rollback-source"
           npm pack "$RUNNER_TEMP/rollback-source" --ignore-scripts --pack-destination "$RUNNER_TEMP/rollback-package"
-      - name: Install, boot, upgrade, roll back, disable and remove the actual archive
+      - name: Install, boot, exercise compatible rollback, disable and remove
         run: |
           version="$(node -p 'require("./package.json").version')"
-          npm run test:install -- --dsh-version '${{ matrix.dsh }}' --package "$RUNNER_TEMP/candidate/dsh-ssh-remote-$version.tgz" --previous "$RUNNER_TEMP/rollback-package/dsh-ssh-remote-0.13.2.tgz" --previous-version 0.13.2 --out "$RUNNER_TEMP/install-evidence"
+          rollback=()
+          if [[ '${{ matrix.dsh }}' != 0.4.* ]]; then
+            rollback=(--previous "$RUNNER_TEMP/rollback-package/dsh-ssh-remote-0.13.2.tgz" --previous-version 0.13.2)
+          fi
+          npm run test:install -- --dsh-version '${{ matrix.dsh }}' --package "$RUNNER_TEMP/candidate/dsh-ssh-remote-$version.tgz" "${rollback[@]}" --out "$RUNNER_TEMP/install-evidence"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: ['0.2.1-rc.2', '0.2.1-rc.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.3.0-rc.4']
+        dsh: ['0.2.1-rc.2', '0.2.1-rc.3', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.3.0-rc.4', '0.4.0-rc.1', '0.4.0-rc.2']
     env:
       DSH_REQUIRE_FISH: '1'
     steps:

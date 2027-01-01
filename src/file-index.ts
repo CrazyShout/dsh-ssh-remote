@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { FileReferenceCandidate, FileReferenceService } from '@deepseek-ai/dsh-file-reference';
-import type { WorkspaceFileScope } from '@deepseek-ai/dsh-api-workspace-files';
 import type { RemoteHelperProvider } from './helper-fs.js';
 import type { RemoteHelperClient, RemoteHelperSessionCallOptions } from './helper/rpc-client.js';
 import type { RemotePathResolver } from './runtime-router.js';
+import { remoteRootUriOf, type WorkspaceScopeCompat } from './ssh-scope.js';
 import { parseSshUri } from './types.js';
 
 export interface FileIndexStatus {
@@ -57,16 +57,16 @@ export class RemoteFileIndex {
   constructor(private readonly helpers: RemoteHelperProvider, private readonly resolve: RemotePathResolver,
     private readonly now = Date.now) {}
 
-  root(scope: WorkspaceFileScope): string {
-    if (!scope?.sessionId || !scope.workspaceRoot) throw new Error('需要有效会话。');
-    const root = this.resolve(scope.workspaceRoot);
+  root(scope: WorkspaceScopeCompat): string {
+    if (!scope?.sessionId) throw new Error('需要有效会话。');
+    const root = remoteRootUriOf(scope, this.resolve);
     if (root === undefined) throw new Error('文件索引只支持已注册的 SSH 工作区。');
     const uri = parseSshUri(root);
     if (uri.path !== posix.normalize(uri.path)) throw new Error('远程工作区不是规范路径。');
     return root;
   }
 
-  status(scope: WorkspaceFileScope, ignored: boolean): FileIndexStatus {
+  status(scope: WorkspaceScopeCompat, ignored: boolean): FileIndexStatus {
     const rootUri = this.root(scope);
     const entry = [...this.entries.values()].filter(e => e.rootUri === rootUri && e.ignored === ignored).sort((a, b) => b.lastUsed - a.lastUsed)[0];
     return entry ? this.describe(entry) : idle();
@@ -80,7 +80,7 @@ export class RemoteFileIndex {
     }
   }
 
-  async query(scope: WorkspaceFileScope, query: string, ignored: boolean, signal: AbortSignal): Promise<FileIndexResult> {
+  async query(scope: WorkspaceScopeCompat, query: string, ignored: boolean, signal: AbortSignal): Promise<FileIndexResult> {
     if (this.disposed) throw new Error('远程文件索引已关闭。');
     signal.throwIfAborted();
     const rootUri = this.root(scope);

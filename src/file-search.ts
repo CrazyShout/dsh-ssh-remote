@@ -6,6 +6,7 @@ import { representable } from './file-index.js';
 import { HelperRemoteFileSystem, type RemoteHelperProvider } from './helper-fs.js';
 import type { RemotePathResolver } from './runtime-router.js';
 import { posix } from 'node:path';
+import { workspaceRootOf } from './ssh-scope.js';
 import { formatSshUri, parseSshUri } from './types.js';
 
 declare module '@deepseek-ai/cordis' {
@@ -14,8 +15,10 @@ declare module '@deepseek-ai/cordis' {
 /** All public calls use the official session lookup; the caller cannot choose a host/root. */
 export class SshRemoteFiles extends TypertRemoteService {
   private readonly fs: HelperRemoteFileSystem;
+  private readonly resolve: RemotePathResolver;
   constructor(ctx: Context, private readonly index: RemoteFileIndex, helpers: RemoteHelperProvider, resolve: RemotePathResolver) {
     super(ctx, 'sshRemoteFiles'); this.fs = new HelperRemoteFileSystem(helpers, resolve);
+    this.resolve = resolve;
   }
   @Remote
   async preview(scope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<{ sessionId: string; path: string }> {
@@ -45,7 +48,8 @@ export class SshRemoteFiles extends TypertRemoteService {
   @Remote
   async refresh(scope: WorkspaceFileScope, includeIgnored: boolean, signal: AbortSignal): Promise<FileIndexStatus> {
     signal.throwIfAborted(); this.index.root(scope);
-    this.index.invalidate(scope.workspaceRoot, includeIgnored);
+    const localRoot = workspaceRootOf(scope, this.resolve);
+    if (localRoot !== undefined) this.index.invalidate(localRoot, includeIgnored);
     return this.index.status(scope, includeIgnored);
   }
 }

@@ -24,6 +24,8 @@ import { mountRemoteSkills } from './remote-skills.js';
 import { SshRemoteUpdates } from './updates.js';
 import { installRemotePtcRouter } from './ptc-router.js';
 import { installRemoteWorkingDirectoryRouter, type WorkingDirectory } from './working-directory.js';
+import { withAnchorPaths } from './anchor-projection.js';
+import type {} from '@deepseek-ai/dsh-api-session-controller';
 import type {} from '@deepseek-ai/dsh-file-reference';
 import type {} from '@deepseek-ai/dsh-fs';
 import type {} from '@deepseek-ai/dsh-shell';
@@ -83,6 +85,16 @@ export function apply(ctx: Context, config: LegacySshConfig) {
     helpers,
   );
   const restoreSubprocess = installRemoteSubprocessRouter(ctx.subprocess, resolveRemotePath, helpers);
+  // DSH 0.3+ canonicalizes the header via fs.processPath before attaching
+  // the session. Preserve the anchor so DSH's realpath check still applies.
+  const sessionFiber = ctx.inject(['sessionController'], scope => {
+    const service = scope.sessionController;
+    const create = service.create;
+    service.create = function (request) {
+      return withAnchorPaths(() => create.call(this, request));
+    };
+    return () => { service.create = create; };
+  });
   const directoryFiber = ctx.inject(['workingDirectory'], scope => {
     const directories = (scope as Context & { workingDirectory: WorkingDirectory }).workingDirectory;
     const router = installRemoteWorkingDirectoryRouter(directories, scope.fs, resolveRemotePath,
@@ -143,6 +155,7 @@ export function apply(ctx: Context, config: LegacySshConfig) {
     const ptcResults = await Promise.allSettled([ptcFiber.dispose()]);
     const childResults = await Promise.allSettled([
       directoryFiber.dispose(),
+      sessionFiber.dispose(),
       updatesFiber.dispose(),
       terminalFiber.dispose(),
       shellFiber.dispose(),

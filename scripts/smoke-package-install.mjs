@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, writeFile, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve, isAbsolute } from 'node:path';
+import { join, resolve, isAbsolute, sep } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { createRequire } from 'node:module';
 
@@ -41,7 +41,7 @@ async function cli(args, allowFailure = false) {
 async function install(spec, version) {
   const result = await cli(['plugin', '--profile', 'web', 'add', spec], true);
   if (result.exitCode !== 0) {
-    assert(version === '0.10.2', '0.11.0 must install without the removed ssh2 native build prompts');
+    assert(version === '0.10.2', `Failed to install ${version}; see ${artifacts}\n${redact(result.log.slice(-900))}`);
     assert.match(result.log, /ERR_PNPM_IGNORED_BUILDS/u, 'Unexpected installation failure');
     const workspacePath = join(profile, 'pnpm-workspace.yaml');
     let workspace = await readFile(workspacePath, 'utf8').catch(() => '');
@@ -175,5 +175,14 @@ try {
   if (!values.package.startsWith('https:')) report.packageSha256 = createHash('sha256').update(await readFile(values.package)).digest('hex');
   report.passed = true;
 } catch (error) { report.passed = false; report.error = String(error); process.exitCode = 1; }
+// Only discard our own successful fixture. Never delete evidence, failed
+// profiles, or the retained install used by the UI smoke tests.
+if (report.passed && !values.keep && values.out) {
+  const output = await realpath(artifacts);
+  if (output !== root && !output.startsWith(root + sep)) {
+    await rm(root, { recursive: true, maxRetries: 3 });
+    report.cleaned = true;
+  }
+}
 await writeFile(join(artifacts, 'install-report.json'), JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
 console.log(JSON.stringify(report, null, 2));

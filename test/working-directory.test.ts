@@ -10,7 +10,7 @@ import { formatSshUri, parseSshUri } from '../src/types.js';
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => { for (const dispose of cleanup.splice(0).reverse()) await dispose(); });
-const realSdk = /^0\.(?:2\.2|3\.0)-/u.test(process.env.DSH_TEST_SDK_VERSION ?? '');
+const realSdk = /^0\.(?:2\.2|3\.0|4\.0)-/u.test(process.env.DSH_TEST_SDK_VERSION ?? '');
 
 async function fixture(official = false, install = true) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-directory-test-'));
@@ -174,7 +174,7 @@ describe.each([false, ...(realSdk ? [true] : [])])('SSH working directory (publi
 });
 
 it.skipIf(!realSdk)('reproduces the reported failure with unadapted official working-directory + ripgrep services', async () => {
-  const f = await fixture(true, false), owner = f.agent(f.a.anchorPath);
+  const f = await fixture(true, false), owner = f.agent(f.root);
   await f.directories.set(owner, f.a.anchorPath);
   expect(f.states.get(owner.session)).toBe('/code/libvirt');
   const name = '@deepseek-ai/dsh-tool-fs-search';

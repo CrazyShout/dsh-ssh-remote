@@ -12,6 +12,7 @@ import { RemoteGitProbeFailureCircuit } from './git-probe-circuit.js';
 import type { RemoteHelperManager } from './helper/manager.js';
 import { parseSshUri, type SshUri } from './types.js';
 import { quotePosix, remoteShCommand } from './ssh-command.js';
+import { projectedPath, rememberAnchor } from './anchor-projection.js';
 
 type AnyFunction = (...args: any[]) => any;
 
@@ -86,7 +87,7 @@ export function installRemoteFileSystemRouter(
     if (remoteCwd !== undefined) {
       return remote.resolve(remotePath ?? path, { ...opts, cwd: remoteCwd });
     }
-    if (remotePath !== undefined) return remote.resolve(remotePath, opts);
+    if (remotePath !== undefined) return rememberAnchor(path, remotePath, remote.resolve(remotePath, opts));
     return originalResolve.call(fs, path, opts);
   };
 
@@ -115,8 +116,12 @@ export function installRemoteFileSystemRouter(
     };
   }
 
+  const processPath = remember('processPath');
+  fs.processPath = function (target) {
+    return projectedPath(target) ?? (isSshTarget(target) ? remote.processPath(target) : processPath.call(this, target));
+  };
+
   for (const name of [
-    'processPath',
     'fileUrl',
     'stat',
     'readText',
@@ -152,6 +157,20 @@ export function installRemoteFileSystemRouter(
     (fs as unknown as Record<string, AnyFunction>).watch = (...args: any[]) => isSshTarget(args[0])
       ? Promise.reject(new FsError('Remote file watching is unavailable; use the file panel refresh control.', 'FS_IO_ERROR'))
       : originalWatch.call(fs, ...args);
+  }
+
+  // DSH 0.4 adds mutations without a helper equivalent. A mixed-host
+  // move must not reach the local provider, even for a local source.
+  const methods = fs as unknown as Record<string, AnyFunction>;
+  for (const name of ['patchText', 'deleteFile', 'moveFile']) {
+    if (typeof methods[name] !== 'function') continue;
+    const original = remember(name);
+    methods[name] = function (...args) {
+      if (isSshTarget(args[0]) || (name === 'moveFile' && isSshTarget(args[1]))) {
+        return Promise.reject(new FsError(`SSH does not support ${name}; use the remote editor or terminal.`, 'FS_IO_ERROR'));
+      }
+      return original.apply(this, args);
+    };
   }
 
   const originalWriteText = remember('writeText');

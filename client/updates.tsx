@@ -1,3 +1,4 @@
+import { remoteKey } from './remote-key.js';
 import { t, localized, formatDateTime } from './locale.js';
 import { localizeSourceText } from './connection-ui.js';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -142,7 +143,7 @@ export function UpdateNotice({ updates, openUpdates }: Injected) {
 }
 /** Add controls to the existing official detail page; no replacement plugin manager or private store imports. */
 export function mountPluginUpdates(ctx: Context) {
-    const fiber = ctx.inject(['remote.sshRemoteUpdates', 'remote.pluginManager', 'slots', 'pluginNavigation'], scope => {
+    const fiber = ctx.inject([remoteKey(ctx, 'sshRemoteUpdates'), remoteKey(ctx, 'pluginManager'), 'slots', 'pluginNavigation'], scope => {
         if (!scope.remote.sshRemoteUpdates || !scope.remote.pluginManager)
             return () => { };
         const updates = new UpdateStore(scope.remote.sshRemoteUpdates, scope.remote.pluginManager, browserStorage('localStorage'), browserStorage('sessionStorage'));

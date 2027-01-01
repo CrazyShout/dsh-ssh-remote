@@ -1,3 +1,4 @@
+import { remoteKey } from './remote-key.js';
 import { Workbench } from './workbench.js';
 import { mountConnectionStatus } from './connection-status.js';
 import { installLocale, localized, t } from './locale.js';
@@ -42,16 +43,16 @@ export async function apply(ctx: ClientContext) {
   };
   try {
     releases.push(installLocale(ctx.locale));
-    releases.push(mountBranchSwitch(ctx));
     const workbench = new Workbench();
     releases.push(await ctx.remote.$mount(TYPERT_REMOTE));
+    releases.push(mountBranchSwitch(ctx));
     releases.push(mountConnectionStatus(ctx));
-    const ui = ctx.inject(['remote.sshRemote', 'slots', 'workspaces', 'sshConnectionStatus'], (scope) => {
+    const ui = ctx.inject([remoteKey(ctx, 'sshRemote'), 'slots', 'workspaces', 'sshConnectionStatus'], (scope) => {
       // The official Remote supports cancellation; UiWorkspace's convenience
       // method currently drops that signal. Keep its fallback for compositions
       // without this optional namespace, without blocking the rest of the UI.
       let pickNative: ((signal?: AbortSignal) => Promise<string | null>) | undefined;
-      const nativePicker = scope.inject(['remote.directoryPicker'], next => {
+      const nativePicker = scope.inject([remoteKey(ctx, 'directoryPicker')], next => {
         const picker = next.remote.directoryPicker;
         const adapter = async (signal?: AbortSignal) => {
           const result = await picker.pick(signal);
@@ -96,8 +97,17 @@ export async function apply(ctx: ClientContext) {
 
         // Neither picker should depend on a settings page or on the other
         // picker being present. Lower priority shadows the local-only flow.
-        const slots = ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow'] as const;
-        const flows = slots.map(name => scope.slots.inject(name, () =>
+        // DSH 0.4 added the `workspace.picker` and Edit workspace dialog holes;
+        // older SDK typings do not declare them, and a slot injection without a
+        // declaration simply waits until the runtime owner declares it.
+        const slots = [
+          'conversation.hero.workspace.directoryFlow',
+          'sidebar.workspaces.directoryFlow',
+          'workspace.picker.directoryFlow',
+          'workspace.dialogs.directoryFlow',
+        ] as const;
+        type DirectorySlot = Extract<typeof slots[number], keyof SlotMap>;
+        const flows = (slots as readonly DirectorySlot[]).map(name => scope.slots.inject(name, () =>
           scope.slots.register({ name, priority: -100, inject: flowInject }, localized(SshDirectoryFlow)),
         ));
         return () => { for (const dispose of flows.reverse()) dispose(); };

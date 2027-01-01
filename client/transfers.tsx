@@ -1,3 +1,4 @@
+import { remoteKey } from './remote-key.js';
 import { t } from './locale.js';
 import { localizeSourceText } from './connection-ui.js';
 import { mountWorkbenchSection, usePageVisible, type Workbench } from './workbench.js';
@@ -11,7 +12,7 @@ import { TransferModel } from './transfer-model.js';
 import { canPickLocalDirectory, directoryFiles, pickLocalDirectory, selectedFiles, type LocalDirectory, type LocalFile, type LocalFileHandle } from './transfer-local.js';
 const ID = 'dsh-ssh-remote.transfers';
 export function mountTransfers(ctx: Context, workbench: Workbench): () => Promise<void> {
-    const fiber = ctx.inject(['remote.sshRemoteTransfers', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject([remoteKey(ctx, 'sshRemoteTransfers'), 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         if (!scope.sidebarRightTabs || typeof scope.remote.sshRemoteTransfers?.list !== 'function')
             return () => { };
         const models = new Map<string, TransferModel>();

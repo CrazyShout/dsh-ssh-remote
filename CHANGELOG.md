@@ -1,5 +1,14 @@
 # Changelog / 更新记录
 
+## Unreleased / 尚未发布
+
+- #47：修复重新添加 SSH 工作区后新建会话报 `workspace-attach-failed` 的问题。DSH 绑定会话时保留本机工作区路径，命令仍在远端目录执行。
+- #60：适配 DSH 0.4.0-rc.1 / rc.2 的工作区、目录选择和服务接口，保留 0.2 / 0.3 入口。原生文件搜索和 Markdown 相对图片使用同一远端工作区。
+- 0.4 的官方执行主机与插件工作区相互独立。尚未支持的 `patchText`、`deleteFile`、`moveFile` 请求会明确报错，不转交本机；请用远程编辑器或终端。
+- #47: Keep the registered path when attaching new sessions to re-added SSH workspaces. Commands still use the remote working directory.
+- #60: Support DSH 0.4.0-rc.1 / rc.2 workspace roots, pickers and service names alongside 0.2 / 0.3. Native search and relative Markdown images use the SSH workspace.
+- DSH execution hosts are separate from plugin workspaces. Unsupported SSH `patchText`, `deleteFile` and `moveFile` requests return an error instead of reaching the local filesystem. Use the remote editor or terminal.
+
 ## 0.15.0
 
 - #47：诊断跟随各自主机，显示握手报告的远端系统、架构和沙箱状态。原始诊断可展开，标明本机安装源的含义。

@@ -13,6 +13,7 @@ declare module '@deepseek-ai/cordis' {
 export declare class SshRemoteFiles extends TypertRemoteService {
     private readonly index;
     private readonly fs;
+    private readonly resolve;
     constructor(ctx: Context, index: RemoteFileIndex, helpers: RemoteHelperProvider, resolve: RemotePathResolver);
     preview(scope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<{
         sessionId: string;

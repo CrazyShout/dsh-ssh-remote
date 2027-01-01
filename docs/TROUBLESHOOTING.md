@@ -9,6 +9,12 @@
 
 DSH 0.2: **Settings → Plugins (or Built-in plugins) → SSH connections**. DSH 0.3.0-rc.4: **Plugins → SSH connections** in the sidebar. The 0.14.0 archive needs the old settings tab and may install without showing the SSH picker on 0.3. Upgrade to 0.15.0 and verify the active profile and running version. Do not remove existing workspaces or bypass compatibility checks.
 
+## 重新添加后无法新建会话 / Cannot attach a session after re-adding a workspace
+
+遇到 `workspace-attach-failed`，且详情提到本机找不到远端目录时，不要删除项目、映射或会话文件。使用包含 [#47](https://github.com/CrazyShout/dsh-ssh-remote/issues/47) 修复的构建，重启 DSH，直接在原工作区新建会话。此修复不重写旧会话。若仍失败，请提供 DSH、插件版本及脱敏后的报错。
+
+If `workspace-attach-failed` mentions a remote directory missing locally, keep the project, mappings and sessions. Restart DSH with a build containing the #47 fix and create a session in the existing workspace. Old session records are not rewritten. If it persists, report both versions and the redacted error.
+
 ## 工作区重名 / Conflicting workspace names
 
 从 0.13.8 起，相同主机上的同名目录会先尝试添加父目录；仍重名时使用完整路径，例如 `/ · host` 和 `/root · host`。已成功采用的候选名称会保留，重复打开不自动缩短。只改变显示名称，不更改远端路径、工作区身份或会话。

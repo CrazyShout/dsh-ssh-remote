@@ -1,3 +1,4 @@
+import { remoteKey } from './remote-key.js';
 import { t, localized } from './locale.js';
 import { localizeSourceText } from './connection-ui.js';
 import { mountWorkbenchSection, openWorkbench, usePageVisible, type Workbench } from './workbench.js';
@@ -27,7 +28,7 @@ export function safePreviewPath(path: string): string {
     return path;
 }
 export function mountQuickOpen(ctx: Context, editor: EditorBridge, workbench: Workbench): () => Promise<void> {
-    const fiber = ctx.inject(['remote.sshRemoteFiles', 'remote.sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject([remoteKey(ctx, 'sshRemoteFiles'), remoteKey(ctx, 'sshRemote'), 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         if (!scope.sidebarRightTabs || typeof scope.remote.sshRemoteFiles?.query !== 'function')
             return () => { };
         // Cordis may return a fresh service face on each read. Keep one per fiber
@@ -93,13 +94,17 @@ export function mountQuickOpen(ctx: Context, editor: EditorBridge, workbench: Wo
             body();
         };
     });
-    const statusFiber = ctx.inject(['remote.sshRemoteFiles', 'remote.sshRemote', 'slots', 'sessions', 'inputTriggers'], scope => {
+    const statusFiber = ctx.inject([remoteKey(ctx, 'sshRemoteFiles'), remoteKey(ctx, 'sshRemote'), 'slots', 'sessions', 'inputTriggers'], scope => {
         if (typeof scope.remote.sshRemoteFiles?.status !== 'function')
             return () => { };
         return scope.slots.inject('conversation.input.dock', () => scope.slots.register({
             name: 'conversation.input.dock', id: `${ID}.index-status`, order: 45,
             inject: sessionId => ({ remote: scope.remote.sshRemoteFiles, workspaceInfo: scope.remote.sshRemote.workspaceInfo,
-                controller: () => { const actx = scope.sessions.scope(sessionId); return actx ? scope.inputTriggers.sessionOf(actx) : undefined; } }),
+                controller: () => {
+                    const session = scope.sessions.scope(sessionId);
+                    const triggers = scope.get('inputTriggers') as { sessionOf(ctx: Context): InputTriggerController };
+                    return session ? triggers.sessionOf(session) : undefined;
+                } }),
         }, localized(ReferenceIndexStatus)));
     });
     return async () => { await statusFiber.dispose(); await fiber.dispose(); };

@@ -6,5 +6,5 @@ import type { RemotePathResolver } from './runtime-router.js';
  * cannot. Adapt only this directory-list seam, leaving file previews, local
  * calls, and generic filesystem completeness guarantees with their owners.
  */
-export declare function installRemoteWorkspaceFilesRouter(workspaceFiles: Pick<WorkspaceFiles, 'list'>, helpers: RemoteHelperProvider, resolveRemotePath: RemotePathResolver): () => void;
+export declare function installRemoteWorkspaceFilesRouter(workspaceFiles: WorkspaceFiles, helpers: RemoteHelperProvider, resolveRemotePath: RemotePathResolver): () => void;
 //# sourceMappingURL=workspace-files.d.ts.map

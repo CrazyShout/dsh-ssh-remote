@@ -10,6 +10,7 @@ import type { TransferAppend, TransferControl, TransferEntry, TransferFile, Tran
 import type { RemoteHelperProvider } from './helper-fs.js';
 import type { RemoteHelperClient } from './helper/rpc-client.js';
 import type { RemotePathResolver } from './runtime-router.js';
+import { remoteRootUriOf, workspaceRootOf } from './ssh-scope.js';
 import { parseSshUri } from './types.js';
 import { TransferStore, TRANSFER_CHUNK, TRANSFER_PAGE, TRANSFER_RETENTION, TRANSFER_MAX_ENTRIES,
   transferId, transferBytes, transferPath, validateTransferEntries, type StoredTransfer } from './transfer-store.js';
@@ -44,7 +45,7 @@ export class TransferManager {
   }
   root(scope: WorkspaceFileScope): string {
     if (!scope?.sessionId) throw new Error('需要有效会话。');
-    const root = this.resolve(scope.workspaceRoot); if (!root) throw new Error('文件传输仅支持 SSH 工作区。');
+    const root = remoteRootUriOf(scope, this.resolve); if (!root) throw new Error('文件传输仅支持 SSH 工作区。');
     return root;
   }
   private async owned(scope: WorkspaceFileScope, id: string) {
@@ -325,7 +326,10 @@ export class TransferManager {
         else if (request.action === 'finish') {
           result = await this.call<RemoteFile>(run, 'transfer/finish', { ...args, sha256: request.sha256 });
           if (result.state !== 'complete') throw new Error('文件发布回执未确认。');
-          if (job.direction === 'upload') this.invalidate(scope.workspaceRoot);
+          if (job.direction === 'upload') {
+            const localRoot = workspaceRootOf(scope, this.resolve);
+            if (localRoot !== undefined) this.invalidate(localRoot);
+          }
         } else throw new Error('无效文件操作。');
         if (result) {
           file.offset = transferBytes(result.offset, file.size!);

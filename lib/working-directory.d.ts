@@ -4,7 +4,7 @@ import type { RemotePathResolver } from './runtime-router.js';
 /** Optional public service introduced after the oldest supported DSH SDK. */
 export interface WorkingDirectory {
     ensure(agent: Agent, signal?: AbortSignal): Promise<string>;
-    set(agent: Agent, path: string, signal?: AbortSignal): Promise<string>;
+    set(agent: Agent, path: string, signal?: AbortSignal, host?: unknown): Promise<string>;
 }
 /**
  * DSH canonicalizes child/cd directories with fs.processPath(). That is a
