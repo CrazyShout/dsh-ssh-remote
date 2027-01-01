@@ -22,6 +22,7 @@ export function validatePackage(manifest, files, expectedVersion = manifest.vers
   const shipped = new Set(files);
   for (const path of [manifest.main, manifest.types, ...exportPaths(manifest.exports),
     manifest.dsh.bundle.patch.replace(/^\.\//u, ''), 'README.md', 'README.en.md', 'CHANGELOG.md',
+    'LICENSE', 'docs/CONTRIBUTOR-LICENSE.md',
     'docs/TROUBLESHOOTING.md', 'docs/TECHNICAL.md', 'docs/RELEASING.md',
     'helper/dsh_remote_helper.py', 'helper/dsh_transfer.py', 'helper/dsh_terminal_state.py', 'helper/PROTOCOL.md']) {
     assert(shipped.has(path), `Missing release asset: ${path}`);
