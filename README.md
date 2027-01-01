@@ -150,4 +150,6 @@ dsh plugin --profile web remove dsh-ssh-remote
 
 反馈时附上插件 / DSH 版本、Desktop 或 Web、安装来源及第一个实际错误；不要提交凭据。
 
-MIT License.
+## 许可
+
+CrazyShout 的原创部分采用 [MITNC-1.0（No Claude）](LICENSE)。第 2 条规定了针对 Anthropic 等主体的限制，其他使用者可按条款商用。此前按 MIT 接收的[其他作者贡献](docs/CONTRIBUTOR-LICENSE.md)和已发布的版本沿用原许可。

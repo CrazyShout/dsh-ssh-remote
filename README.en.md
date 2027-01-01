@@ -148,4 +148,6 @@ Removal does not delete remote projects, local conversations or SSH configuratio
 
 Include plugin / DSH versions, Desktop or Web, installation source and the first actual error. Do not include credentials.
 
-MIT License.
+## License
+
+CrazyShout's original work is source-available under [MITNC-1.0 (No Claude)](LICENSE). Section 2 defines the exclusion for Anthropic and related parties. Other users may use the software commercially under these terms. [Existing MIT contributions](docs/CONTRIBUTOR-LICENSE.md) by other authors and earlier releases retain their original terms.
