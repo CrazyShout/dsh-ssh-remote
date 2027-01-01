@@ -2,6 +2,8 @@
 
 The root [MITNC-1.0 license](../LICENSE) applies to CrazyShout's original work in this revision. Contributions by other authors accepted under the MIT License through [the preceding revision](https://github.com/CrazyShout/dsh-ssh-remote/commit/34fb31c6d8511432b50df73bfc00b5eb284b77c7) retain their MIT terms and attribution. The original notice is reproduced below. It applies to that material only. Each dependency retains its own license.
 
+The DSH 0.4 contribution by sunyongyang in [PR #60](https://github.com/CrazyShout/dsh-ssh-remote/pull/60) was also submitted against that MIT revision. Its [original commit and notice](https://github.com/CrazyShout/dsh-ssh-remote/blob/b071414ff37ce913b016de5dc39c776061c84269/LICENSE) are preserved.
+
 ## Original notice
 
 MIT License
