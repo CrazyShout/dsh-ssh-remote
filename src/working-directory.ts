@@ -24,7 +24,7 @@ export function installRemoteWorkingDirectoryRouter(
   directories: WorkingDirectory, fs: FileSystem, resolve: RemotePathResolver,
   executionPath: (uri: string) => Promise<string>,
 ): { dispose(): Promise<void> } {
-  const current = new AsyncLocalStorage<{ root: string; paths: Map<string, string>; active: boolean } | undefined>();
+  const current = new AsyncLocalStorage<{ root: string; paths: Map<object, string>; active: boolean } | undefined>();
   const activeRoute = () => { const route = current.getStore(); return route?.active ? route : undefined; };
   const original = { ensure: directories.ensure, set: directories.set as WorkingDirectorySet,
     resolve: fs.resolve, stat: fs.stat, processPath: fs.processPath };
@@ -56,12 +56,12 @@ export function installRemoteWorkingDirectoryRouter(
     const info = await original.stat.call(this, target, signal);
     if (route !== undefined && info?.type === 'directory' && String(target.targetKey).startsWith('ssh://')) {
       signal?.throwIfAborted();
-      route.paths.set(String(target.targetKey), await executionPath(String(target.targetKey)));
+      route.paths.set(target, await executionPath(String(target.targetKey)));
     }
     return info;
   };
   fs.processPath = function (target) {
-    return activeRoute()?.paths.get(String(target.targetKey)) ?? original.processPath.call(this, target);
+    return activeRoute()?.paths.get(target) ?? original.processPath.call(this, target);
   };
   const run = (agent: Agent, signal: AbortSignal | undefined, path?: string, host?: unknown) => {
     const origin = agent.session.header.cwd;
@@ -74,7 +74,7 @@ export function installRemoteWorkingDirectoryRouter(
         ? original.ensure.call(directories, agent, signal) : original.set.call(directories, agent, path, signal, host));
     }
     const control = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
-    const route = { root, paths: new Map<string, string>(), active: true };
+    const route = { root, paths: new Map<object, string>(), active: true };
     const result = current.run(route, async () => {
       control.throwIfAborted();
       const value = path === undefined ? await original.ensure.call(directories, agent, control)

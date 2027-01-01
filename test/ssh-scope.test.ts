@@ -23,6 +23,14 @@ describe('workspace scope compatibility', () => {
     expect(remoteRootUriOf(scope, resolver)).toBe('ssh://host/anchors/project');
   });
 
+  it('never picks a stale legacy root or arbitrarily selects a host', () => {
+    const scope = { sessionId: 's', workspaceRoot: '/anchors/stale' };
+    expect(workspaceRootOf({ ...scope, roots: [] }, resolver)).toBeUndefined();
+    expect(workspaceRootOf({ ...scope, roots: [{ rootDir: '/anchors/unknown' }] }, resolver)).toBeUndefined();
+    const roots = ['a', 'b'].map(name => ({ host: { kind: 'local' }, rootDir: '/anchors/' + name }));
+    expect(() => workspaceRootOf({ ...scope, roots }, resolver)).toThrow('Ambiguous');
+  });
+
   it('ignores official execution-host bindings', () => {
     const scope = {
       sessionId: 's',

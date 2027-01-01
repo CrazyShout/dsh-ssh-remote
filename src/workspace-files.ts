@@ -6,15 +6,15 @@ import type {
 } from '@deepseek-ai/dsh-api-workspace-files';
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol';
 import { randomUUID } from 'node:crypto';
-import { isAbsolute as isAbsoluteLocal, posix, resolve as resolveLocalPath } from 'node:path';
-import { HelperRemoteFileSystem, type RemoteHelperProvider } from './helper-fs.js';
+import { dirname, posix, resolve } from 'node:path';
+import { withAnchorPaths } from './anchor-projection.js';
+import type { RemoteHelperProvider } from './helper-fs.js';
 import { RemoteHelperRpcError } from './helper/rpc-client.js';
 import type { RemotePathResolver } from './runtime-router.js';
 import { workspaceRootOf } from './ssh-scope.js';
 import { formatSshUri, parseSshUri, type SshUri } from './types.js';
 
 const REMOTE_DIRECTORY_LIMIT = 1000;
-const MAX_READ_BYTES = 32 * 1024 * 1024;
 
 interface HelperWorkspace {
   workspaceId: string;
@@ -32,27 +32,10 @@ interface WorkspaceLocationLike {
   readonly hostId?: string;
 }
 
-interface WorkspaceByteReadOptionsLike {
-  readonly baseFile?: string;
-  readonly range?: { readonly offset?: number; readonly length?: number };
-}
-
-/**
- * DSH 0.4 changed both workspace file signatures this adapter touches:
- * `list(scope, location, signal)` takes a `{ path, hostId? }` location and
- * `readBytes(scope, location, options, signal)` resolves a relative
- * `options.baseFile` through `fs.processPath()`. Declare the runtime contract we
- * serve across both DSH generations and cast the bound service once.
- */
 interface WorkspaceFilesCompat {
-  list(this: unknown, scope: WorkspaceFileScope, location: unknown, signal: AbortSignal): Promise<WorkspaceDirectoryListing>;
-  readBytes?(
-    this: unknown,
-    scope: WorkspaceFileScope,
-    location: unknown,
-    options: WorkspaceByteReadOptionsLike | undefined,
-    signal: AbortSignal,
-  ): Promise<unknown>;
+  list(scope: WorkspaceFileScope, location: unknown, signal: AbortSignal): Promise<WorkspaceDirectoryListing>;
+  readBytes(scope: WorkspaceFileScope, location: unknown, options: { baseFile?: string }, signal: AbortSignal): Promise<unknown>;
+  search?(scope: WorkspaceFileScope, location: WorkspaceLocationLike, request: unknown, signal: AbortSignal): Promise<unknown>;
 }
 
 /**
@@ -141,69 +124,34 @@ export function installRemoteWorkspaceFilesRouter(
   };
   compat.list = routed;
 
-  // DSH 0.4.0 routes a relative `options.baseFile` through `fs.processPath()`,
-  // which yields the remote POSIX path the local host filesystem does not
-  // recognize. Route those byte reads (used by the plugin's Markdown image
-  // preview) through the plugin's own helper instead.
-  const originalReadBytes = compat.readBytes;
-  let routedReadBytes: WorkspaceFilesCompat['readBytes'];
-  if (typeof originalReadBytes === 'function') {
-    const readFs = new HelperRemoteFileSystem(helpers, resolveRemotePath);
-    routedReadBytes = async function (
-      this: unknown,
-      scope: WorkspaceFileScope,
-      location: unknown,
-      options: WorkspaceByteReadOptionsLike | undefined,
-      signal: AbortSignal,
-    ): Promise<unknown> {
-      const located = typeof location === 'string' ? { path: location } : (location as WorkspaceLocationLike | undefined);
-      const locationPath = located?.path;
-      const hostId = located?.hostId;
-      const localRoot = workspaceRootOf(scope, resolveRemotePath);
-      const mappedRoot = localRoot === undefined ? undefined : resolveRemotePath(localRoot);
-      const baseFile = options?.baseFile;
-      if (mappedRoot === undefined || hostId !== undefined || typeof baseFile !== 'string' || baseFile.length === 0
-        || typeof locationPath !== 'string' || locationPath.length === 0) {
-        return originalReadBytes.call(this, scope, location, options, signal);
-      }
-      signal?.throwIfAborted();
-      const root = parseSshUri(mappedRoot);
-      const baseUri = baseFile.startsWith('ssh://')
-        ? baseFile
-        : isAbsoluteLocal(baseFile) ? resolveRemotePath(baseFile) : resolveRemotePath(resolveLocalPath(localRoot!, baseFile));
-      if (baseUri === undefined) return originalReadBytes.call(this, scope, location, options, signal);
-      const base = parseSshUri(baseUri);
-      confinedPath(root, formatSshUri(base), resolveRemotePath);
-      let targetPath: string;
-      const mappedLocation = locationPath.startsWith('ssh://') ? locationPath : resolveRemotePath(locationPath);
-      if (mappedLocation !== undefined) targetPath = parseSshUri(mappedLocation).path;
-      else if (locationPath.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(locationPath)) targetPath = locationPath.replace(/\\/gu, '/');
-      else targetPath = posix.resolve(posix.dirname(base.path), locationPath.replace(/\\/gu, '/'));
-      targetPath = posix.normalize(targetPath);
-      const targetUri = formatSshUri({ ...root, path: targetPath });
-      confinedPath(root, targetUri, resolveRemotePath);
-      const target = await readFs.resolve(targetUri, { signal });
-      const info = await readFs.stat(target, signal);
-      if (info === undefined) throw new RemoteError('workspace-file/not-found', `no entry at "${locationPath}"`, { path: locationPath });
-      if (info.type !== 'file') {
-        throw new RemoteError('workspace-file/not-regular-file', `"${locationPath}" is a ${info.type}`, { path: locationPath, kind: info.type });
-      }
-      const stat = { absolutePath: targetPath, version: String(info.version), ...(info.size === undefined ? {} : { bytes: info.size }) };
-      if (options?.range === undefined) {
-        const data = await readFs.readBytes(target, signal, MAX_READ_BYTES);
-        return { ...stat, offset: 0, data, eof: true };
-      }
-      const offset = options.range.offset ?? 0;
-      const length = options.range.length ?? 2 * 1024 * 1024;
-      if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 1) {
-        return originalReadBytes.call(this, scope, location, options, signal);
-      }
-      const data = await readFs.readByteRange(target, { offset, length }, signal);
-      const eof = info.size === undefined ? data.length < length : offset + data.length >= info.size;
-      return { ...stat, offset, data, eof };
-    };
-    compat.readBytes = routedReadBytes;
-  }
+  // DSH resolves Markdown siblings and the search cwd from processPath.
+  // Preserve the anchor across that second lookup; the official services
+  // continue to own range limits, file validation, and search semantics.
+  const { readBytes, search } = compat;
+  if (readBytes) compat.readBytes = async function (scope, location, options, signal) {
+    const file = typeof location === 'string' ? { path: location } : location as WorkspaceLocationLike;
+    if (file?.hostId !== undefined || !options?.baseFile || typeof file?.path !== 'string') {
+      return readBytes.call(this, scope, location, options, signal);
+    }
+    const anchor = workspaceRootOf(scope, resolveRemotePath);
+    const mapped = anchor && resolveRemotePath(anchor);
+    if (!anchor || !mapped) return readBytes.call(this, scope, location, options, signal);
+
+    signal.throwIfAborted();
+    const root = parseSshUri(mapped);
+    const baseFile = resolve(anchor, confinedPath(root, options.baseFile, resolveRemotePath));
+    const relative = file.path.replace(/\\/gu, '/');
+    if (relative.startsWith('/') || /^[a-z][a-z\d+.-]*:/iu.test(relative)) throw outside(file.path);
+    const target = resolve(dirname(baseFile), relative);
+    if (!resolveRemotePath(target)) throw outside(file.path);
+    confinedPath(root, target, resolveRemotePath);
+    return withAnchorPaths(() => readBytes.call(this, scope, location, { ...options, baseFile }, signal));
+  };
+  if (search) compat.search = function (scope, location, request, signal) {
+    const run = () => search.call(this, scope, location, request, signal);
+    return location?.hostId === undefined && location?.path && resolveRemotePath(location.path)
+      ? withAnchorPaths(run) : run();
+  };
   let installed = true;
   return () => {
     if (!installed) return;
@@ -211,7 +159,8 @@ export function installRemoteWorkspaceFilesRouter(
     // Cordis service faces rebind methods on every property read, so comparing
     // the stored function with the routed one would never restore a proxied service.
     compat.list = original;
-    if (typeof originalReadBytes === 'function') compat.readBytes = originalReadBytes;
+    if (readBytes) compat.readBytes = readBytes;
+    if (search) compat.search = search;
   };
 }
 

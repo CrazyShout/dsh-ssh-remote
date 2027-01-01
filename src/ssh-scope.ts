@@ -13,7 +13,7 @@ export interface WorkspaceRootBindingLike {
  * DSH builds and plugin-internal scope objects still carry `workspaceRoot`.
  */
 export interface WorkspaceScopeCompat {
-  readonly sessionId?: string;
+  readonly sessionId: string;
   readonly workspaceRoot?: string;
   readonly roots?: readonly WorkspaceRootBindingLike[];
 }
@@ -28,13 +28,15 @@ export function workspaceRootOf(
   resolveRemotePath: RemotePathResolver,
 ): string | undefined {
   const compat = scope as WorkspaceScopeCompat | undefined;
-  if (typeof compat?.workspaceRoot === 'string') return compat.workspaceRoot;
-  for (const binding of compat?.roots ?? []) {
-    if (binding?.host?.kind === 'exec-host') continue;
-    if (typeof binding?.rootDir !== 'string') continue;
-    if (resolveRemotePath(binding.rootDir) !== undefined) return binding.rootDir;
+  if (compat?.roots === undefined) return compat?.workspaceRoot;
+  let anchor: string | undefined;
+  for (const binding of compat.roots) {
+    if (binding?.host?.kind !== 'local' || typeof binding.rootDir !== 'string') continue;
+    if (resolveRemotePath(binding.rootDir) === undefined) continue;
+    if (anchor !== undefined && anchor !== binding.rootDir) throw new Error('Ambiguous SSH workspace roots');
+    anchor = binding.rootDir;
   }
-  return undefined;
+  return anchor;
 }
 
 /** Remote `ssh://` URI for the SSH root binding, or undefined when none maps. */

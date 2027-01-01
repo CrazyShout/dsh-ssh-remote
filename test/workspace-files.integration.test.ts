@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withAnchorPaths } from '../src/anchor-projection.js';
 import type { RemoteHelperProvider } from '../src/helper-fs.js';
 import { RemoteHelperCallInterruptedError, RemoteHelperRpcClient } from '../src/helper/rpc-client.js';
 import { installRemoteFileSystemRouter } from '../src/runtime-router.js';
@@ -48,6 +49,16 @@ class DirectHelper implements RemoteHelperProvider {
   }
 }
 
+const locations = process.env.DSH_TEST_SDK_VERSION?.startsWith('0.4.');
+function scopeOf(rootDir: string): WorkspaceFileScope {
+  return { sessionId: 'fixture-session', ...(locations
+    ? { roots: [{ host: { kind: 'local' }, rootDir }] }
+    : { workspaceRoot: rootDir }) } as WorkspaceFileScope;
+}
+function location(root: string, path: string) {
+  return (locations ? { path: resolve(root, path) } : path) as Parameters<WorkspaceFiles['read']>[1];
+}
+
 async function fixture() {
   const raw = await mkdtemp(join(tmpdir(), 'dsh-workspace-files-'));
   cleanups.push(() => rm(raw, { recursive: true, force: true }));
@@ -80,11 +91,43 @@ async function fixture() {
   cleanups.push(installRemoteFileSystemRouter(fs, resolveAnchor, helper));
   const restore = installRemoteWorkspaceFilesRouter(files, helper, resolveAnchor);
   cleanups.push(restore);
-  const scope: WorkspaceFileScope = { sessionId: 'fixture-session' as WorkspaceFileScope['sessionId'], workspaceRoot: anchor };
+  const scope = scopeOf(anchor);
   return { root, localRoot, anchor, otherAnchor, uri, helper, context, fs, files, scope, originalList, restore, resolveAnchor };
 }
 
 describe('official DSH WorkspaceFiles through remote helper routing', () => {
+  it('keeps session attachment on the real anchor without changing process paths (#47)', async () => {
+    const f = await fixture();
+    const before = await f.fs.resolve(f.anchor);
+    let late!: Promise<string>;
+    const bound = await withAnchorPaths(async () => {
+      const target = await f.fs.resolve(f.anchor);
+      expect(f.fs.processPath(before)).toBe(f.root);
+      expect(await realpath(f.fs.processPath(target))).toBe(f.anchor);
+      late = new Promise(done => setTimeout(() => done(f.fs.processPath(target)), 0));
+      return target;
+    });
+    expect(f.fs.processPath(bound)).toBe(f.root);
+    expect(await late).toBe(f.root);
+  });
+
+  it('reads Markdown siblings through the official byte window on the same host only', async () => {
+    const f = await fixture();
+    await mkdir(join(f.root, 'docs'));
+    await writeFile(join(f.root, 'docs/note.md'), '![image](../image.dat)');
+    await writeFile(join(f.root, 'image.dat'), 'REMOTE');
+    const read = (path: string, length = 3, host = f.anchor, signal = new AbortController().signal) =>
+      f.files.readBytes(f.scope, (locations ? { path } : path) as Parameters<WorkspaceFiles['readBytes']>[1],
+        { baseFile: join(host, 'docs/note.md'), range: { offset: 1, length } }, signal);
+    expect(Buffer.from((await read('../image.dat')).data).toString()).toBe('EMO');
+    await expect(read('../image.dat', 129)).rejects.toMatchObject({ code: 'workspace-file/too-large' });
+    await expect(read('../image.dat', 3, f.otherAnchor)).rejects.toMatchObject({ code: 'workspace-file/outside-workspace' });
+    for (const path of ['../../local/data', 'ssh://other-host/image.dat', '/image.dat']) {
+      await expect(read(path)).rejects.toMatchObject({ code: 'workspace-file/outside-workspace' });
+    }
+    await expect(read('../image.dat', 3, f.anchor, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('lists files, directories and opaque symlinks while keeping official text/byte previews', async () => {
     const f = await fixture();
     await mkdir(join(f.root, 'src'));
@@ -113,16 +156,16 @@ describe('official DSH WorkspaceFiles through remote helper routing', () => {
 
     // The official FilesBody seeds its DirectoryNode with Session.cwd (the
     // absolute anchor), not the empty relative path returned in the listing.
-    await expect(f.files.list(f.scope, f.scope.workspaceRoot, signal)).resolves.toEqual(listed);
+    await expect(f.files.list(f.scope, location(f.anchor, f.anchor), signal)).resolves.toEqual(listed);
 
-    await expect(f.files.read(f.scope, 'note.txt', { offset: 2, limit: 1 }, signal)).resolves.toMatchObject({
+    await expect(f.files.read(f.scope, location(f.anchor, 'note.txt'), { offset: 2, limit: 1 }, signal)).resolves.toMatchObject({
       absolutePath: join(f.root, 'note.txt'), offset: 2, text: '第二行', lines: 1, eof: false,
     });
-    const bytes = await f.files.readBytes(f.scope, 'binary.dat', { range: { offset: 1, length: 3 } }, signal);
+    const bytes = await f.files.readBytes(f.scope, location(f.anchor, 'binary.dat'), { range: { offset: 1, length: 3 } }, signal);
     expect([...bytes.data]).toEqual([255, 128, 42]);
     expect(bytes).toMatchObject({ absolutePath: join(f.root, 'binary.dat'), bytes: 5, offset: 1, eof: false });
-    await expect(f.files.read(f.scope, 'binary.dat', {}, signal)).rejects.toMatchObject({ code: 'workspace-file/not-text' });
-    await expect(f.files.read(f.scope, 'note.txt', { limit: 5 }, signal)).rejects.toMatchObject({ code: 'gateway/bad-request' });
+    await expect(f.files.read(f.scope, location(f.anchor, 'binary.dat'), {}, signal)).rejects.toMatchObject({ code: 'workspace-file/not-text' });
+    await expect(f.files.read(f.scope, location(f.anchor, 'note.txt'), { limit: 5 }, signal)).rejects.toMatchObject({ code: 'gateway/bad-request' });
   });
 
   it('returns a bounded truncated file tree without weakening generic listDir', async () => {
@@ -174,8 +217,8 @@ describe('official DSH WorkspaceFiles through remote helper routing', () => {
     for (const path of ['internal-link', 'internal-link/child', 'outside-link']) {
       await expect(f.files.list(f.scope, path, signal)).rejects.toMatchObject({ code: 'workspace-file/not-directory' });
     }
-    await expect(f.files.read(f.scope, 'internal-link/safe.txt', {}, signal)).rejects.toBeInstanceOf(Error);
-    const symlinkScope = { ...f.scope, workspaceRoot: join(f.anchor, 'internal-link') };
+    await expect(f.files.read(f.scope, location(f.anchor, 'internal-link/safe.txt'), {}, signal)).rejects.toBeInstanceOf(Error);
+    const symlinkScope = scopeOf(join(f.anchor, 'internal-link'));
     await expect(f.files.list(symlinkScope, '.', signal)).rejects.toMatchObject({
       code: 'workspace-file/outside-workspace', message: expect.stringContaining('not canonical'),
     });
@@ -245,14 +288,14 @@ describe('official DSH WorkspaceFiles through remote helper routing', () => {
   it('delegates local listings unchanged and restores the exact official method', async () => {
     const f = await fixture();
     await writeFile(join(f.localRoot, 'local.txt'), 'local');
-    const local = { ...f.scope, workspaceRoot: f.localRoot };
+    const local = scopeOf(f.localRoot);
     const signal = new AbortController().signal;
     const rpc = vi.spyOn(f.helper.clientValue, 'call');
-    await expect(f.files.list(local, '.', signal)).resolves.toEqual({ path: '', entries: [{ name: 'local.txt', type: 'file', size: 5 }], truncated: false });
-    expect(f.originalList).toHaveBeenCalledExactlyOnceWith(local, '.', signal);
+    await expect(f.files.list(local, location(f.localRoot, '.'), signal)).resolves.toEqual({ path: '', entries: [{ name: 'local.txt', type: 'file', size: 5 }], truncated: false });
+    expect(f.originalList).toHaveBeenCalledExactlyOnceWith(local, location(f.localRoot, '.'), signal);
     expect(rpc).not.toHaveBeenCalled();
     f.restore();
-    await expect(f.files.list(f.scope, '.', signal)).resolves.toEqual({ path: '', entries: [], truncated: false });
+    await expect(f.files.list(f.scope, location(f.anchor, '.'), signal)).resolves.toEqual({ path: '', entries: [], truncated: false });
     expect(f.originalList).toHaveBeenCalledTimes(2);
     expect(rpc.mock.calls.find(([method]) => method === 'fs/list')?.[1]).toMatchObject({ allowTruncated: false });
   });
@@ -261,12 +304,12 @@ describe('official DSH WorkspaceFiles through remote helper routing', () => {
     const f = await fixture();
     await writeFile(join(f.localRoot, 'local.txt'), 'local');
     const caller = f.context.extend({ workspaceFilesAuditMarker: 'traced-child' });
-    const local = { ...f.scope, workspaceRoot: f.localRoot };
+    const local = scopeOf(f.localRoot);
     const signal = new AbortController().signal;
-    await expect(caller.workspaceFiles.list(local, '.', signal)).resolves.toMatchObject({
+    await expect(caller.workspaceFiles.list(local, location(f.localRoot, '.'), signal)).resolves.toMatchObject({
       entries: [{ name: 'local.txt', type: 'file', size: 5 }],
     });
-    expect(f.originalList).toHaveBeenCalledExactlyOnceWith(local, '.', signal);
+    expect(f.originalList).toHaveBeenCalledExactlyOnceWith(local, location(f.localRoot, '.'), signal);
     const receiver = f.originalList.mock.contexts[0] as unknown as {
       ctx: Context & { workspaceFilesAuditMarker?: string };
     };

@@ -14,7 +14,7 @@ export interface WorkspaceRootBindingLike {
  * DSH builds and plugin-internal scope objects still carry `workspaceRoot`.
  */
 export interface WorkspaceScopeCompat {
-    readonly sessionId?: string;
+    readonly sessionId: string;
     readonly workspaceRoot?: string;
     readonly roots?: readonly WorkspaceRootBindingLike[];
 }

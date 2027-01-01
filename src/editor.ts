@@ -86,7 +86,7 @@ export class SshRemoteEditor extends TypertRemoteService {
   @Remote
   async save(scope: WorkspaceFileScope, request: EditorSave): Promise<EditorSaveResult> {
     const identity = this.identity(scope, request.path, request.rootUri);
-    const localRoot = workspaceRootOf(scope, this.resolvePath) ?? scope.workspaceRoot;
+    const { localRoot } = identity;
     if (!/^v1:/u.test(request.version)) throw refusal('version', '需要重新完整读取文件后才能保存。');
     if (!/^[a-zA-Z0-9-]{16,80}$/u.test(request.operationId)) throw refusal('request', '保存请求标识无效。');
     const bytes = encodeEditorText(request);
@@ -168,7 +168,7 @@ export class SshRemoteEditor extends TypertRemoteService {
       throw refusal('path', '文件不属于此会话的远程工作区。');
     }
     target.path = posix.normalize(target.path);
-    return { rootUri, uri: formatSshUri(target), alias: root.host, path: target.path };
+    return { rootUri, localRoot, uri: formatSshUri(target), alias: root.host, path: target.path };
   }
 }
 

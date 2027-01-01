@@ -1,3 +1,4 @@
+import { remoteKey } from './remote-key.js';
 import { t, localized } from './locale.js';
 import { localizeSourceText } from './connection-ui.js';
 import { mountWorkbenchSection, openWorkbench, usePageVisible, type Workbench } from './workbench.js';
@@ -25,7 +26,7 @@ export function formatTerminalContext(value: TerminalContext): string {
     return new TextDecoder().decode(bytes.subarray(0, limit)) + (value.truncated || bytes.length > limit ? `\n${t('[上下文已截断]')}` : '');
 }
 export function mountTerminalState(ctx: Context, workbench: Workbench): () => Promise<void> {
-    const fiber = ctx.inject(['remote:sshRemoteTerminalState', 'remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject([remoteKey(ctx, 'sshRemoteTerminalState'), remoteKey(ctx, 'sshRemote'), 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         const remote = scope.remote.sshRemoteTerminalState;
         if (typeof remote?.list !== 'function')
             return () => { };

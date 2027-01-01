@@ -62,6 +62,21 @@ describe('remote Workspace routing', () => {
     expect(service.resolveRemotePath('/anchors/project-other')).toBeUndefined();
   });
 
+  it('keeps unsupported patch, delete and mixed-host moves out of the local provider', async () => {
+    const operation = vi.fn(async (..._args: unknown[]) => 'local');
+    const fs = { ...fakeFileSystem(), patchText: operation, moveFile: operation, deleteFile: operation };
+    const restore = installRemoteFileSystemRouter(fs as never,
+      path => path === '/anchor' ? 'ssh://gpu/code' : undefined, fakeHelpers() as never);
+    const remote = await fs.resolve('/anchor'), local = await fs.resolve('/tmp/local');
+    for (const call of [fs.patchText(remote), fs.deleteFile(remote), fs.moveFile(remote, local), fs.moveFile(local, remote)]) {
+      await expect(call).rejects.toMatchObject({ code: 'FS_IO_ERROR' });
+    }
+    expect(operation).not.toHaveBeenCalled();
+    expect(await fs.moveFile(local, local)).toBe('local');
+    restore();
+    expect(fs.moveFile).toBe(operation);
+  });
+
   it('does not send a remote watch to the local provider', async () => {
     const stop = vi.fn(async () => {});
     const watch = vi.fn(async () => stop);

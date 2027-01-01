@@ -42,7 +42,11 @@ async function setup(options: Record<string, unknown> = {}) {
     path => path === '/virtual-anchor' ? `ssh://fixture${root}` : undefined);
   cleanup.push(() => router.dispose());
   const run = (program: string, options: Record<string, unknown> = {}) => ctx.ptcRuntime.run(ctx.ptcRuntime.resolve({
-    program, cwd: '/virtual-anchor', bindings: [], sandboxPolicy: policy, ...options,
+    // New per-call workers accept REPL statements, not top-level returns.
+    // Keep persistent programs at top level so declarations survive calls.
+    program: 'programFormat' in runtime && runtime.programFormat === 'scoped-repl' && !options.stateOwner
+      ? `await (async () => {\n${program}\n})()` : program,
+    cwd: '/virtual-anchor', bindings: [], sandboxPolicy: policy, ...options,
   }));
   return { root, runtime, run, client, ctx, localSpawn, localResolve, router, helpers };
 }

@@ -1,15 +1,13 @@
 # Changelog / 更新记录
 
-## Unreleased — DSH 0.4.0-rc.1 compatibility (local build)
+## Unreleased / 尚未发布
 
-- 新增 `engines.dsh: ^0.4.0-rc.1`，并扩展声明的 DSH peer 范围；`dsh.client.inject` 增加 `@deepseek-ai/dsh-client-input-trigger`。
-- English: declare `engines.dsh: ^0.4.0-rc.1`, extend the DSH peer ranges, and add `@deepseek-ai/dsh-client-input-trigger` to `dsh.client.inject`.
-- Host：从 `WorkspaceFileScope.roots` 读取 SSH 锚点（兼容旧 `workspaceRoot`），覆盖 editor、file index/search、port forwards、transfers、terminal state 与 workspace files；`workspaceFiles.list` 适配 0.4 的 `{ path, hostId? }` 位置参数；以 `baseFile` 为基准的 `workspaceFiles.readBytes` 改走插件 helper；`workingDirectory.set` 透传新的 `host` 参数。
-- English: derive the SSH anchor from `WorkspaceFileScope.roots` (with a legacy `workspaceRoot` fallback) across editor, file index/search, port forwards, transfers, terminal state and workspace files; accept the 0.4 `{ path, hostId? }` location in `workspaceFiles.list`; route base-relative `workspaceFiles.readBytes` through the helper; forward the new `workingDirectory.set` host argument.
-- Client：`workspaceFiles.readBytes` 改传 `{ path }`；目录选择同时注册到新增的 `workspace.picker.directoryFlow` 与 `workspace.dialogs.directoryFlow`；`ctx.inject` 键由 `remote.x` 迁移为 `remote:x`。
-- English: pass `{ path }` to `workspaceFiles.readBytes`; register the SSH directory flow in the new `workspace.picker.directoryFlow` and `workspace.dialogs.directoryFlow` holes; migrate `ctx.inject` keys from `remote.x` to `remote:x`.
-- 已知限制：`apply_patch` 的 delete/move（以及经 `fs.patchText` 的 update）尚未路由；官方 `workspaceFiles.search` 仍在本地用 ripgrep 搜索，远程根目录不可用（请使用插件的快速打开 / `@` 索引）；官方 exec-host 选择会绕过本插件。
-- Known limits on 0.4: `apply_patch` delete/move (and update through `fs.patchText`) are not routed yet; official `workspaceFiles.search` still runs local ripgrep and is unusable for remote roots (use the plugin quick-open / `@` index); official exec-host selection bypasses this plugin.
+- #47：修复重新添加 SSH 工作区后新建会话报 `workspace-attach-failed` 的问题。DSH 绑定会话时保留本机工作区路径，命令仍在远端目录执行。
+- #60：适配 DSH 0.4.0-rc.1 / rc.2 的工作区、目录选择和服务接口，保留 0.2 / 0.3 入口。原生文件搜索和 Markdown 相对图片使用同一远端工作区。
+- 0.4 的官方执行主机与插件工作区相互独立。尚未支持的 `patchText`、`deleteFile`、`moveFile` 请求会明确报错，不转交本机；请用远程编辑器或终端。
+- #47: Keep the registered path when attaching new sessions to re-added SSH workspaces. Commands still use the remote working directory.
+- #60: Support DSH 0.4.0-rc.1 / rc.2 workspace roots, pickers and service names alongside 0.2 / 0.3. Native search and relative Markdown images use the SSH workspace.
+- DSH execution hosts are separate from plugin workspaces. Unsupported SSH `patchText`, `deleteFile` and `moveFile` requests return an error instead of reaching the local filesystem. Use the remote editor or terminal.
 
 ## 0.15.0
 

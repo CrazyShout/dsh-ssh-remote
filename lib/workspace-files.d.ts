@@ -1,5 +1,5 @@
 import type { WorkspaceFiles } from '@deepseek-ai/dsh-api-workspace-files';
-import { type RemoteHelperProvider } from './helper-fs.js';
+import type { RemoteHelperProvider } from './helper-fs.js';
 import type { RemotePathResolver } from './runtime-router.js';
 /**
  * The official file tree can represent a truncated listing; generic fs.listDir

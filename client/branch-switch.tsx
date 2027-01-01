@@ -1,3 +1,4 @@
+import { remoteKey } from './remote-key.js';
 import {
   Fragment,
   createElement,
@@ -785,7 +786,7 @@ export function RemoteBranchEntry(props: MappedBranchProps) {
 
 /** Register alongside (not instead of) Forge's official worktree control. */
 export function mountBranchSwitch(ctx: Context): () => Promise<void> {
-  const fiber = ctx.inject(['remote:forgePanel', 'remote:sshRemote', 'sshConnectionStatus', 'slots', 'locale'], (scope) => {
+  const fiber = ctx.inject([remoteKey(ctx, 'forgePanel'), remoteKey(ctx, 'sshRemote'), 'sshConnectionStatus', 'slots', 'locale'], (scope) => {
     const remote = (scope.remote as typeof scope.remote & { forgePanel: ForgePanelRemote }).forgePanel;
     const face = (sessionId: SessionId): WorktreeBranchInjected & {
       connectionStatus: ConnectionStatusStore;

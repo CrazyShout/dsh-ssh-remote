@@ -1,3 +1,4 @@
+import { remoteKey } from './remote-key.js';
 import { t, localized } from './locale.js';
 import { localizeSourceText } from './connection-ui.js';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -16,7 +17,7 @@ import type { EditorBridge } from './file-search-types.js';
 const KIND = 'ssh-editor';
 const ID = 'dsh-ssh-remote.editor';
 export function mountRemoteEditor(ctx: Context, bridge?: EditorBridge): () => Promise<void> {
-    const fiber = ctx.inject(['remote:sshRemoteEditor', 'remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
+    const fiber = ctx.inject([remoteKey(ctx, 'sshRemoteEditor'), remoteKey(ctx, 'sshRemote'), 'slots', 'sidebarRight', 'sidebarRightTabs'], scope => {
         if (!scope.sidebarRightTabs || !scope.sidebarRight || typeof scope.remote.sshRemoteEditor?.read !== 'function')
             return () => { };
         const buffers = new Map<string, EditorModel>();

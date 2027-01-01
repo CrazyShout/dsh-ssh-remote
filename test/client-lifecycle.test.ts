@@ -93,11 +93,11 @@ describe('client lifecycle', () => {
     ['desktop', 'plugins.tab', 'sidebar'],
     [true, null, 'hero'],
   ] as const)('mounts and disposes independent pickers (%s), plugin tab (%s), workspace surfaces (%s)', async (mode, tab, surfaces) => {
+    const modern = tab === 'plugins.tab';
     const flows = [
       ...(surfaces === 'sidebar' ? [] : ['conversation.hero.workspace.directoryFlow']),
       ...(surfaces === 'hero' ? [] : ['sidebar.workspaces.directoryFlow']),
-      'workspace.picker.directoryFlow',
-      'workspace.dialogs.directoryFlow',
+      ...(modern ? ['workspace.picker.directoryFlow', 'workspace.dialogs.directoryFlow'] : []),
     ];
     const nativeAvailable = mode !== false;
     const desktopPicker = mode === 'desktop' ? { pick: vi.fn(async () => '/desktop-local') } : undefined;
@@ -129,6 +129,7 @@ describe('client lifecycle', () => {
       },
       slots: {
         inject: vi.fn((name: string, callback: () => unknown) => {
+          if (!modern && name.startsWith('workspace.')) return () => {};
           if (name.endsWith('.tab') && name !== tab) return () => {};
           if (name.endsWith('.directoryFlow') && !flows.includes(name)) return () => {};
           const value = callback();
@@ -148,7 +149,7 @@ describe('client lifecycle', () => {
 
     const inject = vi.fn((deps: string[], callback: (scope: any) => unknown) => {
       events.push(`inject:${deps.join(',')}`);
-    const dispose = (deps.includes('remote:directoryPicker') && !nativeAvailable ? () => {} : callback({
+      const dispose = (deps.includes(modern ? 'remote:directoryPicker' : 'remote.directoryPicker') && !nativeAvailable ? () => {} : callback({
         ...childScope, inject,
         ...(deps.includes('uiWorkspace') ? { uiWorkspace: directoryService } : {}),
       })) as () => void;
@@ -159,6 +160,7 @@ describe('client lifecycle', () => {
       return fiber;
     });
     const ctx = {
+      get: (key: string) => modern && key === 'remote:sshRemote' ? {} : undefined,
       locale: localeFixture().locale,
       remote: {
         $mount: vi.fn(async () => {
@@ -171,10 +173,10 @@ describe('client lifecycle', () => {
 
     const dispose = await apply(ctx as never);
 
-    expect(events).toEqual([
+    const mounted = [
+      'remote:mount',
       'inject:remote:forgePanel,remote:sshRemote,sshConnectionStatus,slots,locale',
       'register:dsh-ssh-remote.branch-switch',
-      'remote:mount',
       'inject:remote:sshRemote,connection',
       'inject:remote:sshRemote,slots,workspaces,sshConnectionStatus',
       'inject:remote:directoryPicker',
@@ -190,7 +192,8 @@ describe('client lifecycle', () => {
       'inject:remote:sshRemoteTransfers,slots,sidebarRight,sidebarRightTabs',
       'inject:remote:sshRemoteTerminalState,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
       'inject:remote:sshRemoteUpdates,remote:pluginManager,slots,pluginNavigation',
-    ]);
+    ].map(event => modern || !event.startsWith('inject:') ? event : event.replaceAll('remote:', 'remote.'));
+    expect(events).toEqual(mounted);
 
     const entries = childScope.slots.register.mock.calls.map(([options]) => options);
     expect(entries.filter(entry => entry.id === 'ssh-remote').map(entry => entry.name)).toEqual(tab ? [tab] : []);
@@ -209,28 +212,11 @@ describe('client lifecycle', () => {
     await dispose?.();
 
     expect(events).toEqual([
-      'inject:remote:forgePanel,remote:sshRemote,sshConnectionStatus,slots,locale',
-      'register:dsh-ssh-remote.branch-switch',
-      'remote:mount',
-      'inject:remote:sshRemote,connection',
-      'inject:remote:sshRemote,slots,workspaces,sshConnectionStatus',
-      'inject:remote:directoryPicker',
-      ...(tab ? ['register:ssh-remote'] : []),
-      'inject:uiWorkspace',
-      ...flows.map(name => 'register:' + name),
-      'inject:remote:sshRemote,slots,sidebarRight,sidebarRightTabs,sessions,sshConnectionStatus',
-      'inject:slots,locale,remote:workspaceFiles',
-      'inject:remote:sshRemoteEditor,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote:sshRemoteFiles,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote:sshRemoteFiles,remote:sshRemote,slots,sessions,inputTriggers',
-      'inject:remote:sshRemotePorts,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote:sshRemoteTransfers,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote:sshRemoteTerminalState,remote:sshRemote,slots,sidebarRight,sidebarRightTabs',
-      'inject:remote:sshRemoteUpdates,remote:pluginManager,slots,pluginNavigation',
+      ...mounted,
       ...[...flows].reverse().map(name => 'dispose:' + name),
       ...(tab ? ['dispose:ssh-remote'] : []),
-      'remote:dispose',
       'dispose:dsh-ssh-remote.branch-switch',
+      'remote:dispose',
     ]);
   });
 
@@ -251,7 +237,7 @@ describe('client lifecycle', () => {
     };
     const ctx = {
       inject: vi.fn((dependencies, callback) => {
-    expect(dependencies).toEqual(['remote:sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'sshConnectionStatus']);
+    expect(dependencies).toEqual(['remote.sshRemote', 'slots', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'sshConnectionStatus']);
         return { dispose: callback(scope) };
       }),
     };
