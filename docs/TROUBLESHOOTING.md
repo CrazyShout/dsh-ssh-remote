@@ -4,16 +4,16 @@
 
 ## 找不到 SSH 入口 / Missing SSH controls
 
-- DSH 0.2：**设置 → 插件（或内置插件）→ SSH 连接**。DSH 0.3.0-rc.4：左侧 **插件 → SSH 连接**。这两个位置对应同一块面板，不需要另装官方 Host。
-- 0.14.0 发布包依赖旧设置页签。在 0.3.0-rc.4 上即使能安装，添加工作区时也可能只有本机目录。请保持原工作区数据，升级到 0.15.0；安装后核实当前 profile 已启用插件、运行版本已更新。请勿靠放宽兼容检查或删除工作区解决。
+- DSH 0.2：**设置 → 插件（或内置插件）→ SSH 连接**。DSH 0.3.0-rc.4 和 0.4.0-rc.1 / rc.2：左侧 **插件 → SSH 连接**。这两个位置对应同一块面板，不需要另装官方 Host。
+- 0.14.0 发布包依赖旧设置页签。在 0.3.0-rc.4 上即使能安装，添加工作区时也可能只有本机目录。请保持原工作区数据，升级到 0.16.0；安装后核实当前 profile 已启用插件、运行版本已更新。请勿靠放宽兼容检查或删除工作区解决。
 
-DSH 0.2: **Settings → Plugins (or Built-in plugins) → SSH connections**. DSH 0.3.0-rc.4: **Plugins → SSH connections** in the sidebar. The 0.14.0 archive needs the old settings tab and may install without showing the SSH picker on 0.3. Upgrade to 0.15.0 and verify the active profile and running version. Do not remove existing workspaces or bypass compatibility checks.
+DSH 0.2: **Settings → Plugins (or Built-in plugins) → SSH connections**. DSH 0.3.0-rc.4 and 0.4.0-rc.1 / rc.2: **Plugins → SSH connections** in the sidebar. The 0.14.0 archive needs the old settings tab and may install without showing the SSH picker on 0.3. Upgrade to 0.16.0 and verify the active profile and running version. Do not remove existing workspaces or bypass compatibility checks.
 
 ## 重新添加后无法新建会话 / Cannot attach a session after re-adding a workspace
 
-遇到 `workspace-attach-failed`，且详情提到本机找不到远端目录时，不要删除项目、映射或会话文件。使用包含 [#47](https://github.com/CrazyShout/dsh-ssh-remote/issues/47) 修复的构建，重启 DSH，直接在原工作区新建会话。此修复不重写旧会话。若仍失败，请提供 DSH、插件版本及脱敏后的报错。
+遇到 `workspace-attach-failed`，且详情提到本机找不到远端目录时，不要删除项目、映射或会话文件。使用包含 [#47](https://github.com/CrazyShout/dsh-ssh-remote/issues/47) 修复的 0.16.0 或更新版本，重启 DSH，直接在原工作区新建会话。此修复不重写旧会话。若仍失败，请提供 DSH、插件版本及脱敏后的报错。
 
-If `workspace-attach-failed` mentions a remote directory missing locally, keep the project, mappings and sessions. Restart DSH with a build containing the #47 fix and create a session in the existing workspace. Old session records are not rewritten. If it persists, report both versions and the redacted error.
+If `workspace-attach-failed` mentions a remote directory missing locally, keep the project, mappings and sessions. Restart DSH with 0.16.0 or later (#47) and create a session in the existing workspace. Old session records are not rewritten. If it persists, report both versions and the redacted error.
 
 ## 工作区重名 / Conflicting workspace names
 
