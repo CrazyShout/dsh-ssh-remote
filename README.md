@@ -1,20 +1,20 @@
 ![dsh-ssh-remote — Your remote workspace. Right here.](docs/images/banner.png)
 
-[English](README.en.md) · [下载 0.15.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.15.0) · [更新记录](CHANGELOG.md) · [排错](docs/TROUBLESHOOTING.md)
+[English](README.en.md) · [下载 0.16.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.16.0) · [更新记录](CHANGELOG.md) · [排错](docs/TROUBLESHOOTING.md)
 
-> **官方 SSH 还是这个插件？** DSH 0.3.0-rc.4 的“主机”负责让 Agent 工具在远端运行，文件树、手动终端和差异视图仍在本机。需要远程文件和终端的用户可继续使用本插件。已有工作区请先看[试用与回退说明](docs/OFFICIAL-SSH.md)。
+> **已经在用 DSH 的「主机」？** 官方执行主机和插件工作区是两个入口。要用本插件，请从 **添加工作区 → SSH** 进入。[区别与切换说明](docs/OFFICIAL-SSH.md)
 
 **远程开发，像在本地一样顺手。**
 
 在 DeepSeek Harness 中打开 SSH 工作区，用原生文件面板和终端开发。复用 `~/.ssh/config`，支持远程编辑、`@` 文件引用、端口转发和文件传输，无需在服务器运行完整 DSH。
 
-> **使用 DSH 0.4？** 下方的 0.15.0 安装包不包含 0.4 适配。rc.1 / rc.2 的改动见[未发布记录](CHANGELOG.md)，请等兼容版发布后再安装。
+**[0.16.0](docs/releases/0.16.0.md) 支持 DSH 0.4.0-rc.1 和 rc.2**，原生搜索和 Markdown 相对图片都从远端读取。重新添加工作区后，也可以正常新建会话了。
 
 ## 安装：复制、安装、连接
 
 已有可用的 **DSH** 和 **SSH 别名**？直接从这里开始。Desktop 自带运行时，不必额外安装 Node。
 
-**0.15.0 已适配 DSH 0.3.0-rc.4**，也保留了 0.2 系列的入口。已安装插件？打开 **插件 → dsh-ssh-remote → 检查更新**，不用重新添加工作区。
+**已安装？** 打开 **插件 → dsh-ssh-remote → 检查更新**。如果之前遇到 `workspace-attach-failed`，升级后重启 DSH，在原工作区新建会话即可，不用删除项目或会话记录。
 
 ### Desktop / Web
 
@@ -23,7 +23,7 @@
 3. 点击 **添加工作区**，选择 SSH 主机与远端文件夹，即可使用官方 **工作区文件** 和 **新建终端**。
 
 ~~~text
-https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.15.0/dsh-ssh-remote-0.15.0.tgz
+https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.16.0/dsh-ssh-remote-0.16.0.tgz
 ~~~
 
 无需克隆、编译或复制插件目录。安装器仍需联网下载运行依赖。
@@ -35,7 +35,7 @@ https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.15.0/dsh-ssh-r
 ### CLI / Web：一条安装命令
 
 ~~~sh
-dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.15.0/dsh-ssh-remote-0.15.0.tgz'
+dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.16.0/dsh-ssh-remote-0.16.0.tgz'
 ~~~
 
 安装后重新启动 `dsh web`；已有服务先在它的终端按 Ctrl-C。**Desktop 请使用应用自己的插件页。**
@@ -48,7 +48,7 @@ dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/relea
 固定 Git Tag（需要本机 Git）：
 
 ~~~sh
-dsh plugin --profile web add 'github:CrazyShout/dsh-ssh-remote#v0.15.0'
+dsh plugin --profile web add 'github:CrazyShout/dsh-ssh-remote#v0.16.0'
 ~~~
 
 也可下载 Release 的 `.tgz`，在插件页输入其绝对路径；`SHA256SUMS` 用于校验下载包。遇到依赖脚本提示时按官方安装器确认，不要全局放开未知脚本。0.11.0 起已移除 `ssh2` / `cpu-features` 原生构建依赖。
@@ -93,18 +93,18 @@ Host devbox
 ssh -o BatchMode=yes devbox true
 ~~~
 
-随后按上面的三步安装连接，在原生终端运行 `pwd` 验证远端目录，无需发送模型消息。首次连接会部署匹配的 Python helper。主机诊断在 **设置 → 插件（或内置插件）→ SSH 连接**；DSH 0.3.0-rc.4 改为左侧 **插件 → SSH 连接**。自定义 `Port`、`IdentityFile`、`ProxyJump` 仍写在 OpenSSH 配置中，不必在插件里重复填写。
+随后按上面的三步安装连接，在原生终端运行 `pwd` 验证远端目录，无需发送模型消息。首次连接会部署匹配的 Python helper。主机诊断在 **设置 → 插件（或内置插件）→ SSH 连接**；DSH 0.3.0-rc.4 和 0.4.0-rc.1 / rc.2 在左侧 **插件 → SSH 连接**。自定义 `Port`、`IdentityFile`、`ProxyJump` 仍写在 OpenSSH 配置中，不必在插件里重复填写。
 
 **连接不正常？** 点对应主机的 **诊断**，查看远端系统和沙箱状态。断开后不再显示上次的搜索能力和日志用量。只有遇到 [操作日志已满](docs/TROUBLESHOOTING.md) 时才需要考虑调整上限（默认 4,096）。保存会重连这台主机，先保存工作、暂停传输。
 
 ## 环境与边界
 
-兼容验收覆盖 DSH **0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.2-rc.1 / 0.2.2-rc.2 / 0.2.2-rc.3 / 0.3.0-rc.4**；结果以对应 Release 的验收记录为准，不自动切换 DSH 更新通道。
+兼容验收覆盖 DSH **0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.2-rc.1 / 0.2.2-rc.2 / 0.2.2-rc.3 / 0.3.0-rc.4 / 0.4.0-rc.1 / 0.4.0-rc.2**；结果以对应 Release 的验收记录为准，不自动切换 DSH 更新通道。
 
 | 用途 | 要求 |
 | --- | --- |
 | Desktop | 官方 DSH Desktop，自带 Node 和包管理器 |
-| CLI / Web | `dsh` 与 `pnpm` 可用；0.2 系列测试使用 Node 22/24。DSH 0.3.0-rc.4 需 Node 24.x（至少 24.22.3）或 26.13.1 及以上 |
+| CLI / Web | `dsh` 与 `pnpm` 可用；0.2 系列测试使用 Node 22/24。DSH 0.3.0-rc.4 和 0.4.0-rc.1 / rc.2 需 Node 24.x（至少 24.22.3）或 26.13.1 及以上 |
 | 基础远程连接 | 本机 OpenSSH、可用的非交互认证；远端 Python 3.8+ |
 | 文件搜索与 `@` 补全 | 远端 ripgrep；Git 工作区索引还需要 Git |
 | 模型受限命令执行 | 远端 Linux 和支持 `--bind-fd` 的可用 bubblewrap（上游 0.10.0+ 或发行版回补）；浏览文件、人工终端不要求它 |
@@ -118,6 +118,8 @@ ssh -o BatchMode=yes devbox true
 
 详细范围见[技术参考](docs/TECHNICAL.md)。从旧 SFTP/插件 host 配置迁移见[迁移指南](docs/MIGRATION-0.11.md)；已有 OpenSSH 别名无需迁移，升级不会自动改写 SSH 配置。
 
+**DSH 0.4 限制：** 暂不支持远端 `patchText`、`deleteFile`、`moveFile`，这些调用会报错，不会改动本机文件。修改文本可用远程编辑器；移动、删除文件请在远程终端操作。
+
 ## 更新、回退与卸载
 
 **应用内更新：** 打开 **插件 → dsh-ssh-remote → 检查更新**。发现稳定版后点击 **更新到版本号 → 确认更新**，无需返回仓库或复制新链接。默认在页面可见时每 6 小时检查一次；可在同页关闭自动检查，手动检查仍可用。提醒只显示一次，不自动安装。
@@ -130,10 +132,10 @@ ssh -o BatchMode=yes devbox true
 
 源码 `link:` / 本地目录安装只提示版本，使用 Git 同步，不会被安装包覆盖。0.11.2 及更早版本尚无此入口，需要先按上方步骤安装当前版本。也可随时从 [Releases](https://github.com/CrazyShout/dsh-ssh-remote/releases) 手动选择固定版本；若 DSH 拒绝直接替换某种来源，按官方插件页提示处理，不自动卸载旧版。Web CLI 仍可在同一 profile 再次运行 `add`。
 
-**回退到 0.14.0（仅限使用兼容的 DSH 0.2 版本时）：** 旧包不支持 DSH 0.3.0-rc.4 的新入口。在插件页安装上一正式版，或使用：
+**回退：** 兼容的 DSH 0.2 或 0.3.0-rc.4 可用下方命令回退到 0.15.0。**DSH 0.4 不要安装旧包**，0.15.0 不支持新工作区接口，也没有本次会话绑定修复。
 
 ~~~sh
-dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.14.0/dsh-ssh-remote-0.14.0.tgz'
+dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.15.0/dsh-ssh-remote-0.15.0.tgz'
 ~~~
 
 按提示重启，已迁移的 OpenSSH 配置保留。**0.13.0 及更早版本没有本版的控制连接认证修复；回退仅用于隔离排障，不应作为安全等价版本长期使用。**

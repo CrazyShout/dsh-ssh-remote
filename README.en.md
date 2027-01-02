@@ -1,18 +1,18 @@
 ![dsh-ssh-remote — Your remote workspace. Right here.](docs/images/banner.png)
 
-[中文](README.md) · [Download 0.15.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.15.0) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+[中文](README.md) · [Download 0.16.0](https://github.com/CrazyShout/dsh-ssh-remote/releases/tag/v0.16.0) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-> **Official SSH or this plugin?** DSH 0.3.0-rc.4's Host option runs agent tools remotely. The file tree, interactive terminals and diffs stay local. Keep this plugin for remote files and terminals. See the [trial and rollback notes](docs/OFFICIAL-SSH.md) before switching existing workspaces.
+> **Already using DSH Host?** A DSH execution host and an SSH workspace are separate. To use this plugin, choose **Add workspace → SSH**. [Choosing between them](docs/OFFICIAL-SSH.md)
 
 Open an SSH workspace inside DeepSeek Harness. Browse files and run commands in its native panels, with remote editing, `@` references, port forwarding and file transfers. Reuse `~/.ssh/config`; no full DSH installation is needed on the server.
 
-> **Using DSH 0.4?** The 0.15.0 download below does not include 0.4 support. See the [unreleased changes](CHANGELOG.md) for rc.1 / rc.2 and wait for a compatible release before installing.
+**New in [0.16.0](docs/releases/0.16.0.md):** DSH 0.4.0-rc.1 and rc.2 support, including native file search and relative Markdown images. Re-adding an SSH workspace no longer prevents new sessions from opening.
 
 ## Install: copy, install, connect
 
 Already have working **DSH** and an **SSH alias**? Start here. Desktop includes its runtime; you do not need to install Node separately.
 
-**0.15.0 supports DSH 0.3.0-rc.4** and keeps the existing 0.2 controls. Already installed? Use **Plugins → dsh-ssh-remote → Check for updates**. Keep your existing workspaces.
+**Updating?** Choose **Plugins → dsh-ssh-remote → Check for updates**. If you saw `workspace-attach-failed`, restart DSH after updating and create a session in the existing workspace. Keep your project and session files.
 
 ### Desktop / Web
 
@@ -21,7 +21,7 @@ Already have working **DSH** and an **SSH alias**? Start here. Desktop includes 
 3. Choose **Add workspace**, select your SSH host and folder, then use native **Workspace files** and **New terminal**.
 
 ~~~text
-https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.15.0/dsh-ssh-remote-0.15.0.tgz
+https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.16.0/dsh-ssh-remote-0.16.0.tgz
 ~~~
 
 No clone, build or manual plugin-directory copying. The installer still downloads runtime dependencies.
@@ -33,7 +33,7 @@ Expand **Getting started** in the official plugin details for connection steps. 
 ### CLI / Web: one install command
 
 ~~~sh
-dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.15.0/dsh-ssh-remote-0.15.0.tgz'
+dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.16.0/dsh-ssh-remote-0.16.0.tgz'
 ~~~
 
 Restart `dsh web` afterwards; stop an existing server with Ctrl-C in its terminal first. **For Desktop, use the application's own Plugins page.**
@@ -46,7 +46,7 @@ Restart `dsh web` afterwards; stop an existing server with Ctrl-C in its termina
 Fixed Git tag (requires local Git):
 
 ~~~sh
-dsh plugin --profile web add 'github:CrazyShout/dsh-ssh-remote#v0.15.0'
+dsh plugin --profile web add 'github:CrazyShout/dsh-ssh-remote#v0.16.0'
 ~~~
 
 You can also download the release `.tgz` and enter its absolute path in Plugins. Verify downloads with `SHA256SUMS`. Review dependency-script prompts in the official installer, without globally allowing unknown scripts. Version 0.11.0 removed the `ssh2` / `cpu-features` native-build dependencies.
@@ -91,18 +91,18 @@ Run `ssh devbox`, verify the host fingerprint on first login, then `exit`. The p
 ssh -o BatchMode=yes devbox true
 ~~~
 
-Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper. For host diagnostics open **Settings → Plugins (or Built-in plugins) → SSH connections**. On DSH 0.3.0-rc.4 use **Plugins → SSH connections** in the sidebar. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
+Follow the three installation steps above and run `pwd` in a native terminal to verify the remote directory. No model message is needed. The first connection deploys the matching Python helper. For host diagnostics open **Settings → Plugins (or Built-in plugins) → SSH connections**. On DSH 0.3.0-rc.4 and 0.4.0-rc.1 / rc.2 use **Plugins → SSH connections** in the sidebar. Keep custom `Port`, `IdentityFile` and `ProxyJump` settings in OpenSSH, without duplicating them in the plugin.
 
 **Trouble connecting?** Choose **Diagnostics** on that host to see its remote OS and sandbox. Disconnecting hides stale search and journal information. Leave the default 4,096 entries unless the [operation journal fills up](docs/TROUBLESHOOTING.md). Saving the limit reconnects this host, so save work and pause transfers first.
 
 ## Requirements and limits
 
-Compatibility coverage: **0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.2-rc.1 / 0.2.2-rc.2 / 0.2.2-rc.3 / 0.3.0-rc.4**. See each Release's acceptance record; the plugin does not switch your DSH update channel.
+Compatibility coverage: **0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.2-rc.1 / 0.2.2-rc.2 / 0.2.2-rc.3 / 0.3.0-rc.4 / 0.4.0-rc.1 / 0.4.0-rc.2**. See each Release's acceptance record; the plugin does not switch your DSH update channel.
 
 | Purpose | Requirement |
 | --- | --- |
 | Desktop | Official DSH Desktop, with its bundled Node and package manager |
-| CLI / Web | `dsh` and `pnpm` on PATH. The 0.2 matrix uses Node 22/24. DSH 0.3.0-rc.4 requires Node 24.x (at least 24.22.3) or 26.13.1 and newer |
+| CLI / Web | `dsh` and `pnpm` on PATH. The 0.2 matrix uses Node 22/24. DSH 0.3.0-rc.4 and 0.4.0-rc.1 / rc.2 require Node 24.x (at least 24.22.3) or 26.13.1 and newer |
 | Basic remote connection | Local OpenSSH and non-interactive authentication; remote Python 3.8+ |
 | Search and `@` completion | Remote ripgrep; Git workspace discovery also needs Git |
 | Restricted model commands | Remote Linux and working bubblewrap with `--bind-fd` (upstream 0.10.0+ or a distribution backport); not required for browsing or human terminals |
@@ -116,6 +116,8 @@ Compatibility coverage: **0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.2-rc.1 / 0.
 
 See the [technical reference](docs/TECHNICAL.md) for detailed boundaries. Old SFTP/plugin-host configurations have a [migration guide](docs/MIGRATION-0.11.md). Existing OpenSSH aliases need no migration; upgrades never automatically rewrite SSH configuration.
 
+**DSH 0.4:** Remote `patchText`, `deleteFile` and `moveFile` are not supported. The plugin rejects these calls rather than modifying local files. Use the remote editor for text changes or the remote terminal for moves and deletions.
+
 ## Update, roll back and remove
 
 **In-app updates:** open **Plugins → dsh-ssh-remote → 检查更新 (Check for updates)**. Select **更新到… → 确认更新** to install a newer stable release without visiting this repository or copying another link. Automatic checks run every six hours while the page is visible; switch them off on the same page without losing manual checks. A new-version notice appears once and never starts installation by itself.
@@ -128,10 +130,10 @@ Check for updates also refreshes local installation facts. When the old request 
 
 Source `link:` / local-directory installs show version information only and must be synchronized with Git; archives never replace them automatically. Version 0.11.2 and earlier need one manual installation of the current release to gain this feature. [Releases](https://github.com/CrazyShout/dsh-ssh-remote/releases) remain available for manual selection. If DSH refuses to replace a source directly, follow its plugin-page guidance; this feature does not remove the old package first. Web CLI users can still repeat `add` in the same profile.
 
-**Roll back to 0.14.0 only on a compatible DSH 0.2 runtime.** The previous package lacks the new 0.3.0-rc.4 controls. Install the previous release in Plugins or run:
+**Rollback:** On a compatible DSH 0.2 or 0.3.0-rc.4 installation, use the 0.15.0 archive below. **Do not install 0.15.0 on DSH 0.4.** It lacks the new workspace APIs and the session attachment fix.
 
 ~~~sh
-dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.14.0/dsh-ssh-remote-0.14.0.tgz'
+dsh plugin --profile web add 'https://github.com/CrazyShout/dsh-ssh-remote/releases/download/v0.15.0/dsh-ssh-remote-0.15.0.tgz'
 ~~~
 
 Restart when requested; migrated OpenSSH settings remain. **Version 0.13.0 and earlier lack this release's control-connection authentication fix. Rollback is for isolated diagnostics, not a security-equivalent long-term alternative.**
